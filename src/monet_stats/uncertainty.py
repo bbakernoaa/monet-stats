@@ -210,8 +210,15 @@ def paired_block_bootstrap(
             original = forecast_score - control_score
             differences = np.array([delta((start[:, None] + np.arange(block_size)).ravel()) for start in starts])
             low, high = quantile_bounds(differences)
-            return (original, forecast_score, control_score, low, high,
-                    directional_confidence(differences), np.count_nonzero(np.isfinite(differences)))
+            return (
+                original,
+                forecast_score,
+                control_score,
+                low,
+                high,
+                directional_confidence(differences),
+                np.count_nonzero(np.isfinite(differences)),
+            )
 
         original, forecast_score, control_score, lower, upper, significance_strength, resample_count = xr.apply_ufunc(
             interval,
@@ -248,8 +255,11 @@ def paired_block_bootstrap(
                 first = finish(f[indices].sum(axis=-1) / denominator)
                 second = finish(c[indices].sum(axis=-1) / denominator)
                 differences[begin : begin + len(indices)] = first - second
-            return (*quantile_bounds(differences),
-                    directional_confidence(differences), np.count_nonzero(np.isfinite(differences)))
+            return (
+                *quantile_bounds(differences),
+                directional_confidence(differences),
+                np.count_nonzero(np.isfinite(differences)),
+            )
 
         lower, upper, significance_strength, resample_count = xr.apply_ufunc(
             interval,
@@ -264,17 +274,24 @@ def paired_block_bootstrap(
     loss_difference = sign * original
     loss_lower, loss_upper = sign * lower, sign * upper
     if direction == "target":
+
         def target_interval(o, f, c):
             def score(observations, values):
-                if metric == "MB": value = np.mean(values - observations)
-                elif metric == "MAE": value = np.mean(np.abs(values - observations))
+                if metric == "MB":
+                    value = np.mean(values - observations)
+                elif metric == "MAE":
+                    value = np.mean(np.abs(values - observations))
                 elif metric in ("MSE", "RMSE"):
                     value = np.mean((values - observations) ** 2)
-                    if metric == "RMSE": value = np.sqrt(value)
-                else: value = metric(observations, values)
+                    if metric == "RMSE":
+                        value = np.sqrt(value)
+                else:
+                    value = metric(observations, values)
                 return abs(value - target)
+
             valid = np.isfinite(o) & np.isfinite(f) & np.isfinite(c)
-            if valid.sum() < min_pairs: return np.nan, np.nan, np.nan, np.nan, 0
+            if valid.sum() < min_pairs:
+                return np.nan, np.nan, np.nan, np.nan, 0
             original_loss = score(o[valid], f[valid]) - score(o[valid], c[valid])
             sampled = []
             for starts_for_sample in starts:
@@ -287,31 +304,70 @@ def paired_block_bootstrap(
                 sample_idx = idx[sample_valid]
                 sampled.append(score(o[sample_idx], f[sample_idx]) - score(o[sample_idx], c[sample_idx]))
             lo, hi = quantile_bounds(sampled)
-            return (original_loss, lo, hi, directional_confidence(np.asarray(sampled)),
-                    np.count_nonzero(np.isfinite(sampled)))
+            return (
+                original_loss,
+                lo,
+                hi,
+                directional_confidence(np.asarray(sampled)),
+                np.count_nonzero(np.isfinite(sampled)),
+            )
+
         loss_difference, loss_lower, loss_upper, significance_strength, resample_count = xr.apply_ufunc(
-            target_interval, *(ensure_single_chunk(v, dim) for v in (obs, forecast, control)),
-            input_core_dims=[[dim]] * 3, output_core_dims=[[]] * 5, vectorize=True,
-            dask="parallelized", output_dtypes=[float] * 5)
-    low_bound, high_bound = xr.where(loss_lower <= loss_upper, loss_lower, loss_upper), xr.where(loss_lower <= loss_upper, loss_upper, loss_lower)
+            target_interval,
+            *(ensure_single_chunk(v, dim) for v in (obs, forecast, control)),
+            input_core_dims=[[dim]] * 3,
+            output_core_dims=[[]] * 5,
+            vectorize=True,
+            dask="parallelized",
+            output_dtypes=[float] * 5,
+        )
+    low_bound, high_bound = (
+        xr.where(loss_lower <= loss_upper, loss_lower, loss_upper),
+        xr.where(loss_lower <= loss_upper, loss_upper, loss_lower),
+    )
     enough_pairs = count >= min_pairs
     enough_resamples = resample_count >= 2
     finite_scores = np.isfinite(forecast_score) & np.isfinite(control_score) & np.isfinite(loss_difference)
     finite_interval = np.isfinite(low_bound) & np.isfinite(high_bound)
     available = enough_pairs & enough_resamples & finite_scores & finite_interval
     status = xr.where(available, "available", "unavailable")
-    reason = xr.where(~enough_pairs, "insufficient_pairs",
-                      xr.where(~enough_resamples, "insufficient_valid_resamples",
-                               xr.where(~finite_scores, "nonfinite_score",
-                                        xr.where(~finite_interval, "nonfinite_interval", "available"))))
-    result = xr.Dataset({"difference": original, "lower": lower, "upper": upper, "paired_count": count,
-                         "forecast_score": forecast_score, "control_score": control_score,
-                         "resample_count": resample_count, "availability_reason": reason,
-                         "significance_strength": significance_strength,
-                         "loss_difference": loss_difference, "loss_lower": low_bound, "loss_upper": high_bound, "status": status})
-    result.attrs.update(method="paired_block_bootstrap", metric=str(metric), model_order=("forecast", "control"),
-                        direction=direction, target=target,
-                        confidence_level=confidence_level, n_boot=n_boot, block_size=block_size, seed=seed,
-                        min_pairs=min_pairs,
-                        significance_strength_method="bootstrap directional support with add-one correction")
+    reason = xr.where(
+        ~enough_pairs,
+        "insufficient_pairs",
+        xr.where(
+            ~enough_resamples,
+            "insufficient_valid_resamples",
+            xr.where(~finite_scores, "nonfinite_score", xr.where(~finite_interval, "nonfinite_interval", "available")),
+        ),
+    )
+    result = xr.Dataset(
+        {
+            "difference": original,
+            "lower": lower,
+            "upper": upper,
+            "paired_count": count,
+            "forecast_score": forecast_score,
+            "control_score": control_score,
+            "resample_count": resample_count,
+            "availability_reason": reason,
+            "significance_strength": significance_strength,
+            "loss_difference": loss_difference,
+            "loss_lower": low_bound,
+            "loss_upper": high_bound,
+            "status": status,
+        }
+    )
+    result.attrs.update(
+        method="paired_block_bootstrap",
+        metric=str(metric),
+        model_order=("forecast", "control"),
+        direction=direction,
+        target=target,
+        confidence_level=confidence_level,
+        n_boot=n_boot,
+        block_size=block_size,
+        seed=seed,
+        min_pairs=min_pairs,
+        significance_strength_method="bootstrap directional support with add-one correction",
+    )
     return _update_history(result, "Paired block bootstrap")
