@@ -8,23 +8,13 @@ from typing import Any, Callable, Dict, Iterable, Optional, Union
 import numpy as np
 import xarray as xr
 
-from .utils_stats import _update_history
+from .utils_stats import _update_history, recommend_chunks
 
 
 def _has_dask() -> bool:
     """Check if Dask is installed and available."""
     try:
         import dask  # noqa: F401
-
-        return True
-    except ImportError:
-        return False
-
-
-def _has_cubed() -> bool:
-    """Check if Cubed is installed and available."""
-    try:
-        import cubed  # noqa: F401
 
         return True
     except ImportError:
@@ -46,7 +36,8 @@ def get_chunk_recommendation(
     target_mb : float, optional
         Target size for each chunk in Megabytes. Default is 100.0.
     chunk_dim : str, optional
-        Specific dimension to chunk along. If None, it tries to chunk the largest dimension.
+        Specific dimension to chunk along. If None, dimensions are chunked
+        largest-first to hit the target (see ``monet_stats.recommend_chunks``).
 
     Returns
     -------
@@ -63,7 +54,7 @@ def get_chunk_recommendation(
     >>> import numpy as np
     >>> data_array = xr.DataArray(np.random.rand(1000, 1000), dims=['x', 'y'])
     >>> get_chunk_recommendation(data_array, target_mb=1.0)
-    {'x': 125, 'y': 1000}
+    {'x': 131, 'y': 1000}
     """
     if isinstance(data, xr.Dataset):
         if not data.data_vars:
@@ -74,43 +65,19 @@ def get_chunk_recommendation(
     else:
         data_arr = data
 
-    itemsize = data_arr.dtype.itemsize
-    total_elements = data_arr.size
-
-    # Target elements per chunk
-    target_elements = (target_mb * 1024 * 1024) / itemsize
-
-    if target_elements >= total_elements:
-        return {str(d): s for d, s in data_arr.sizes.items()}
-
-    chunks = {str(d): s for d, s in data_arr.sizes.items()}
-
     if chunk_dim is not None:
         if chunk_dim not in data_arr.dims:
             raise ValueError(f"Dimension {chunk_dim} not found in data.")
 
-        # Calculate size of other dimensions
-        other_dims_size = total_elements / data_arr.sizes[chunk_dim]
+        target_elements = (target_mb * 1024 * 1024) / data_arr.dtype.itemsize
+        chunks = {str(d): s for d, s in data_arr.sizes.items()}
+        other_dims_size = data_arr.size / data_arr.sizes[chunk_dim]
         recommended_size = max(1, int(target_elements / other_dims_size))
         chunks[chunk_dim] = min(recommended_size, data_arr.sizes[chunk_dim])
-    else:
-        # Multi-dimensional chunking: iteratively reduce largest dimensions
-        current_elements = float(total_elements)
-        # Sort dimensions by size descending
-        sorted_dims = sorted(data_arr.sizes.items(), key=lambda x: x[1], reverse=True)
+        return chunks
 
-        for d, s in sorted_dims:
-            if current_elements <= target_elements:
-                break
-
-            # Calculate ideal size for this dimension to reach target elements
-            other_dims_size = current_elements / s
-            ideal_s = max(1, int(target_elements / other_dims_size))
-
-            chunks[str(d)] = min(ideal_s, s)
-            current_elements = (current_elements / s) * chunks[str(d)]
-
-    return chunks
+    # Single implementation shared with monet_stats.recommend_chunks.
+    return recommend_chunks(data_arr, target_bytes=max(1, int(target_mb * 1024 * 1024)))
 
 
 def chunk_array(arr: np.ndarray, chunk_size: int = 1000000) -> list:
@@ -148,7 +115,7 @@ def apply_lazy_threshold(
     **kwargs: Any,
 ) -> Union[xr.DataArray, xr.Dataset]:
     """
-    Ensure data is lazy (Dask or Cubed-backed) if it exceeds a certain size (Aero Protocol).
+    Ensure data is lazy (Dask-backed) if it exceeds a certain size (Aero Protocol).
 
     Parameters
     ----------
@@ -159,7 +126,7 @@ def apply_lazy_threshold(
     force_lazy : bool, optional
         If True, always convert to lazy regardless of size. Default is False.
     backend : str, optional
-        Backend to use ('dask' or 'cubed'). Default is 'dask'.
+        Backend to use ('dask'). Default is 'dask'.
     **kwargs : Any
         Additional keyword arguments. Supported:
         - `force_dask`: Alias for `force_lazy` (Deprecated).
@@ -211,18 +178,8 @@ def apply_lazy_threshold(
                     stacklevel=2,
                 )
                 return data
-        elif backend == "cubed":
-            if not _has_cubed():
-                warnings.warn(
-                    f"Laziness requested (force_lazy={force_lazy} or size={size_mb:.2f}MB > "
-                    f"threshold={threshold_mb}MB), but Cubed is not installed. "
-                    "Continuing with eager computation.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return data
         else:
-            raise ValueError(f"Backend '{backend}' not supported. Use 'dask' or 'cubed'.")
+            raise ValueError(f"Backend '{backend}' not supported. Use 'dask'.")
 
         recommendation = get_chunk_recommendation(data)
         if not is_lazy:
@@ -233,26 +190,7 @@ def apply_lazy_threshold(
                 stacklevel=2,
             )
 
-        if backend == "dask":
-            res = data.chunk(recommendation)
-        else:
-            # Cubed conversion
-            import cubed
-
-            if isinstance(data, xr.DataArray):
-                # Cubed rechunk uses tuples
-                chunks_tuple = tuple(recommendation.get(d, data.sizes[d]) for d in data.dims)
-                res_data = cubed.from_array(data.data, chunks=chunks_tuple)
-                res = xr.DataArray(res_data, coords=data.coords, dims=data.dims, attrs=data.attrs)
-            else:
-                # Dataset conversion
-                new_vars = {}
-                for v in data.data_vars:
-                    var = data[v]
-                    chunks_tuple = tuple(recommendation.get(d, var.sizes[d]) for d in var.dims)
-                    res_var_data = cubed.from_array(var.data, chunks=chunks_tuple)
-                    new_vars[v] = xr.DataArray(res_var_data, coords=var.coords, dims=var.dims, attrs=var.attrs)
-                res = xr.Dataset(new_vars, coords=data.coords, attrs=data.attrs)
+        res = data.chunk(recommendation)
 
         return _update_history(res, f"Converted to {backend} (threshold={threshold_mb}MB)")
 
@@ -282,6 +220,13 @@ def vectorize_function(func: Callable, *args: Any, **kwargs: Any) -> Any:
     Any
         Result of vectorized function application.
     """
+    # Single lazy DataArray argument: apply blockwise so nothing computes.
+    if len(args) == 1 and isinstance(args[0], xr.DataArray) and hasattr(args[0].data, "chunks"):
+        vec = np.vectorize(func)
+        return args[0].map_blocks(
+            lambda blk: xr.DataArray(vec(blk.values, **kwargs), dims=blk.dims, coords=blk.coords, attrs=blk.attrs),
+            template=args[0],
+        )
     return np.vectorize(func)(*args, **kwargs)
 
 
@@ -296,7 +241,7 @@ def parallel_compute(
     Compute function in parallel using chunking strategy (Aero Protocol).
 
     For Xarray objects, this automatically ensures laziness via `apply_lazy_threshold`
-    and leverages Dask or Cubed if the data is already chunked.
+    and leverages Dask if the data is already chunked.
 
     Parameters
     ----------
@@ -309,7 +254,7 @@ def parallel_compute(
     axis : int, str, or iterable, optional
         Axis along which to compute.
     backend : str, optional
-        Backend to use for lazy conversion ('dask' or 'cubed'). Default is 'dask'.
+        Backend to use for lazy conversion ('dask'). Default is 'dask'.
 
     Returns
     -------
@@ -322,8 +267,8 @@ def parallel_compute(
         res = func(data_lazy, axis=axis)
         return _update_history(res, "parallel_compute")
     else:
-        # For numpy arrays, eliminate explicit loops by converting to Dask/Cubed
-        data_arr = np.asanyarray(data)
+        # For numpy arrays, eliminate explicit loops by converting to Dask
+        data_arr = data if hasattr(data, "chunks") else np.asanyarray(data)
         if data_arr.size > chunk_size:
             if backend == "dask":
                 try:
@@ -335,34 +280,6 @@ def parallel_compute(
                     lazy_arr = da.from_array(data_arr, chunks="auto")
                 else:
                     lazy_arr = da.from_array(data_arr, chunks=chunk_size)
-            elif backend == "cubed":
-                try:
-                    import cubed
-                except ImportError:
-                    return func(data_arr, axis=axis)
-
-                # Use recommendation to calculate chunks for Cubed
-                # This ensures consistent chunk sizes between Dask and Cubed backends
-                dummy_da = xr.DataArray(data_arr)
-                target_mb = chunk_size * data_arr.itemsize / (1024**2)
-                recommendation = get_chunk_recommendation(dummy_da, target_mb=target_mb)
-                chunks = tuple(recommendation.get(f"dim_{i}", data_arr.shape[i]) for i in range(data_arr.ndim))
-                # Fallback if dummy_da doesn't use dim_0, etc.
-                if any(isinstance(v, int) for v in recommendation.values()):
-                    # get_chunk_recommendation uses actual dim names if available,
-                    # but here we didn't specify any.
-                    # Let's re-calculate more carefully.
-                    total_elements = data_arr.size
-                    target_elements = chunk_size
-                    if target_elements >= total_elements:
-                        chunks = data_arr.shape
-                    else:
-                        # Simple one-dimensional chunking along the first axis
-                        # matching the dask logic for 1D.
-                        first_dim_chunk = max(1, int(target_elements / (total_elements / data_arr.shape[0])))
-                        chunks = (first_dim_chunk,) + data_arr.shape[1:]
-
-                lazy_arr = cubed.from_array(data_arr, chunks=chunks)
             else:
                 raise ValueError(f"Backend '{backend}' not supported.")
 

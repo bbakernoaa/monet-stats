@@ -8,7 +8,7 @@ import numpy as np
 import xarray as xr
 from scipy.ndimage import uniform_filter
 
-from .utils_stats import _resolve_axis_to_dim, _update_history
+from .utils_stats import _align_mixed_pair, _resolve_axis_to_dim, _update_history
 
 
 def _uniform_filter(data: np.ndarray, window_size: int) -> np.ndarray:
@@ -74,6 +74,7 @@ def FSS(
     >>> mod = xr.DataArray(np.random.rand(10, 10), dims=['lat', 'lon'])
     >>> score = FSS(obs, mod, window_size=3, threshold=0.5)
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
 
@@ -153,6 +154,7 @@ def VETS(
     xarray.DataArray, numpy.ndarray, or float
         The Volumetric Equitable Threat Score.
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
 

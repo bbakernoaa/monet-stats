@@ -24,16 +24,17 @@ pip install -e .
 
 ### Q: I need additional dependencies like xarray or pandas
 
-**A:** Install the optional dependencies:
+**A:** xarray, pandas, NumPy, and SciPy are core dependencies and are
+installed automatically. The optional extras are:
 
 ```bash
-# Install with xarray support
-pip install monet-stats[xarray]
+# Dask support (lazy/chunked computation)
+pip install monet-stats[dask]
 
-# Install with all optional dependencies
+# Development and test dependencies
 pip install monet-stats[dev,test]
 
-# Install specific dependencies
+# Install specific dependencies directly
 pip install xarray pandas scipy matplotlib
 ```
 

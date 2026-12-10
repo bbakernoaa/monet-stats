@@ -9,6 +9,7 @@ nav:
   - Home: index.md
   - Installation: installation.md
   - Getting Started: getting-started.md
+  - Scaling with Dask: scaling.md
   - System Integration: system-integration.md
   - API:
     - Overview: api/overview.md

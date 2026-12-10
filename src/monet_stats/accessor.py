@@ -2117,7 +2117,6 @@ class MonetDataArrayAccessor:
         metrics = {
             "MAE": error_metrics.MAE(obs, self._obj, axis=dim, weights=weights),
             "RMSE": error_metrics.RMSE(obs, self._obj, axis=dim, weights=weights),
-            "MSE": error_metrics.MSE(obs, self._obj, axis=dim, weights=weights),
             "MB": error_metrics.MB(obs, self._obj, axis=dim, weights=weights),
             "R": correlation_metrics.pearsonr(obs, self._obj, axis=dim),
             "SpearmanR": correlation_metrics.spearmanr(obs, self._obj, axis=dim),
@@ -2130,20 +2129,33 @@ class MonetDataArrayAccessor:
             "R2": correlation_metrics.R2(obs, self._obj, axis=dim),
             "FAC2": error_metrics.FAC2(obs, self._obj, axis=dim),
         }
+        # MSE is exactly RMSE**2 (weighted or not); reuse the RMSE graph.
+        _rmse = metrics["RMSE"]
+        from .utils_stats import _update_history as _mse_hist
+
+        metrics["MSE"] = _mse_hist(_rmse**2, "MSE") if isinstance(_rmse, xr.DataArray) else _rmse**2
 
         if threshold is not None:
-            metrics.update(
-                {
-                    "POD": contingency_metrics.POD(obs, self._obj, minval=threshold, axis=dim),
-                    "FAR": contingency_metrics.FAR(obs, self._obj, minval=threshold, axis=dim),
-                    "HSS": contingency_metrics.HSS(obs, self._obj, minval=threshold, axis=dim),
-                    "CSI": contingency_metrics.CSI(obs, self._obj, minval=threshold, axis=dim),
-                    "TSS": contingency_metrics.TSS(obs, self._obj, minval=threshold, axis=dim),
-                    "ETS": contingency_metrics.ETS(obs, self._obj, minval=threshold, axis=dim),
-                    "FBI": contingency_metrics.FBI(obs, self._obj, minval=threshold, axis=dim),
-                    "BSS_binary": contingency_metrics.BSS_binary(obs, self._obj, threshold=threshold, axis=dim),
-                }
-            )
+            # One contingency table for all table-based scores.
+            _a, _b, _c, _d = contingency_metrics._contingency_table(obs, self._obj, threshold, None, axis=dim)
+            _hist_names = {
+                "POD": "Probability of Detection (POD)",
+                "FAR": "False Alarm Rate (FAR)",
+                "HSS": "Heidke Skill Score (HSS)",
+                "CSI": "Critical Success Index (CSI)",
+                "TSS": "True Skill Statistic (TSS)",
+                "ETS": "Equitable Threat Score (ETS)",
+                "FBI": "Frequency Bias Index (FBI)",
+            }
+            from .utils_stats import _update_history as _hist_update
+
+            for _kind, _hist in _hist_names.items():
+                _res = contingency_metrics._score_from_counts(_a, _b, _c, _d, _kind)
+                if isinstance(_res, xr.DataArray):
+                    _res.attrs = obs.attrs.copy() if hasattr(obs, "attrs") else {}
+                    _res = _hist_update(_res, _hist)
+                metrics[_kind] = _res
+            metrics["BSS_binary"] = contingency_metrics.BSS_binary(obs, self._obj, threshold=threshold, axis=dim)
         res = xr.Dataset(metrics)
         from .utils_stats import _update_history
 

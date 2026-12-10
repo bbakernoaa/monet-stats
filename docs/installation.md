@@ -15,11 +15,10 @@ This guide covers the installation process, system requirements, and setup instr
 
 Monet Stats requires the following Python packages:
 
-- **NumPy**: ≥1.19.0
-- **Pandas**: ≥1.3.0
+- **NumPy**: ≥1.20.0
+- **Pandas**: ≥2.0.0
 - **SciPy**: ≥1.7.0
-- **Statsmodels**: ≥0.12.0
-- **XArray**: ≥0.18.0 (optional, for xarray support)
+- **XArray**: ≥2023.5.0 (required)
 
 ## Installation Methods
 
@@ -103,30 +102,25 @@ print(f"✓ Sample calculation - R²: {r2:.3f}, RMSE: {rmse:.3f}")
 
 ## Optional Dependencies
 
-### For Advanced Features
+The package extras defined in `pyproject.toml` are `dask`, `test`, `dev`,
+and `docs`:
 
-#### XArray Support
+#### Dask Support (lazy/chunked computation)
 
 ```bash
-pip install xarray dask netcdf4
+pip install monet-stats[dask]
+# or directly:
+pip install dask distributed
 ```
 
-#### Enhanced Statistical Testing
+#### Additional analysis/plotting packages
+
+Packages such as `statsmodels`, `pingouin`, `joblib`, `matplotlib`,
+`seaborn`, and `plotly` are **not** monet-stats dependencies; install them
+directly only if your own analysis or the example notebooks need them:
 
 ```bash
-pip install statsmodels pingouin
-```
-
-#### Parallel Processing
-
-```bash
-pip install dask joblib
-```
-
-#### Visualization
-
-```bash
-pip install matplotlib seaborn plotly
+pip install statsmodels pingouin joblib matplotlib seaborn plotly
 ```
 
 ## Development Installation
@@ -151,12 +145,10 @@ pre-commit install
 
 ### Development Dependencies
 
-The `dev` extra includes:
-
-- **Code Quality**: black, flake8, isort, mypy
-- **Testing**: pytest, pytest-cov, hypothesis
-- **Documentation**: mkdocs, mkdocstrings
-- **Build**: setuptools, wheel, build
+The `dev` extra includes: pre-commit, pytest, pytest-cov, and
+pytest-benchmark. The `test` extra additionally includes hypothesis,
+coverage, and psutil; the `docs` extra includes mkdocs, mkdocstrings,
+mkdocs-material, and related documentation tooling.
 
 ## Configuration
 

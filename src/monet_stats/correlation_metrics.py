@@ -8,7 +8,15 @@ import numpy as np
 import xarray as xr
 
 from .error_metrics import IOA, RMSE, IOA_m
-from .utils_stats import _resolve_axis_to_dim, _update_history, circlebias, circlebias_m, matchedcompressed
+from .utils_stats import (
+    _align_mixed_pair,
+    _resolve_axis_to_dim,
+    _update_history,
+    _warn_if_core_chunk_large,
+    circlebias,
+    circlebias_m,
+    matchedcompressed,
+)
 
 __all__ = [
     "IOA",
@@ -73,6 +81,7 @@ def R2(
     >>> R2(obs, mod)
     0.9846153846153847
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -157,6 +166,7 @@ def WDRMSE_m(
     >>> WDRMSE_m(obs, mod)
     20.0
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -208,6 +218,7 @@ def WDRMSE(
     >>> WDRMSE(obs, mod)
     20.0
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -269,8 +280,9 @@ def _vectorized_regression_stats(
         s_x = xv.sum(dim=dim)
         s_y = yv.sum(dim=dim)
         s_xx = (xv * xv).sum(dim=dim)
-        s_yy = (yv * yv).sum(dim=dim)
         s_xy = (xv * yv).sum(dim=dim)
+        if mode == "RMSEu":
+            s_yy = (yv * yv).sum(dim=dim)
 
         with np.errstate(divide="ignore", invalid="ignore"):
             ss_xx = s_xx - (s_x**2) / n
@@ -310,8 +322,9 @@ def _vectorized_regression_stats(
     s_x = np.sum(xv, axis=axis)
     s_y = np.sum(yv, axis=axis)
     s_xx = np.sum(xv * xv, axis=axis)
-    s_yy = np.sum(yv * yv, axis=axis)
     s_xy = np.sum(xv * yv, axis=axis)
+    if mode == "RMSEu":
+        s_yy = np.sum(yv * yv, axis=axis)
 
     with np.errstate(divide="ignore", invalid="ignore"):
         ss_xx = s_xx - (s_x**2) / n
@@ -467,6 +480,7 @@ def d1(
     >>> d1(obs, mod)
     0.5
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -527,6 +541,7 @@ def E1(
     >>> E1(obs, mod)
     0.0
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -595,6 +610,7 @@ def WDIOA_m(
     >>> WDIOA_m(obs, mod)
     0.8
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -664,6 +680,7 @@ def WDIOA(
     >>> WDIOA(obs, mod)
     0.8
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -718,6 +735,7 @@ def AC(
     >>> AC(obs, mod)
     0.9922778767136677
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -779,6 +797,7 @@ def WDAC(
     >>> WDAC(obs, mod)
     0.9992386127814763
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -787,8 +806,10 @@ def WDAC(
         mod_rad = mod * np.pi / 180.0
         obs_anom = obs_rad - obs_rad.mean(dim=dim)
         mod_anom = mod_rad - mod_rad.mean(dim=dim)
-        numerator = (np.sin(obs_anom) * np.sin(mod_anom)).sum(dim=dim)
-        denominator = np.sqrt((np.sin(obs_anom) ** 2).sum(dim=dim) * (np.sin(mod_anom) ** 2).sum(dim=dim))
+        sin_obs = np.sin(obs_anom)
+        sin_mod = np.sin(mod_anom)
+        numerator = (sin_obs * sin_mod).sum(dim=dim)
+        denominator = np.sqrt((sin_obs**2).sum(dim=dim) * (sin_mod**2).sum(dim=dim))
         result = numerator / denominator
         return _update_history(result, "WDAC")
     else:
@@ -803,10 +824,10 @@ def WDAC(
 
         obs_anom = obs_rad - obs_bar_rad
         mod_anom = mod_rad - mod_bar_rad
-        numerator = np.ma.sum(np.sin(obs_anom) * np.sin(mod_anom), axis=axis)
-        denominator = np.ma.sqrt(
-            np.ma.sum(np.sin(obs_anom) ** 2, axis=axis) * np.ma.sum(np.sin(mod_anom) ** 2, axis=axis)
-        )
+        sin_obs = np.sin(obs_anom)
+        sin_mod = np.sin(mod_anom)
+        numerator = np.ma.sum(sin_obs * sin_mod, axis=axis)
+        denominator = np.ma.sqrt(np.ma.sum(sin_obs**2, axis=axis) * np.ma.sum(sin_mod**2, axis=axis))
         result = numerator / denominator
         return result.item() if hasattr(result, "item") and np.ndim(result) == 0 else result
 
@@ -854,6 +875,7 @@ def taylor_skill(
     >>> taylor_skill(obs, mod)
     0.9995574044955781
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -940,6 +962,7 @@ def KGE(
     >>> KGE(obs, mod)
     0.8988771192996924
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -1007,6 +1030,7 @@ def pearsonr(
     >>> pearsonr(obs, mod)
     1.0
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -1125,6 +1149,8 @@ def spearmanr(
     if is_xr:
         # If dim is None (global reduction), use all dimensions as core dimensions
         icd = list(obs.dims) if dim is None else ([dim] if isinstance(dim, (str, int)) else list(dim))
+        # Ranking needs the full core slice (allow_rechunk below); warn if huge.
+        _warn_if_core_chunk_large(obs_masked, icd)
         obs_ranked = xr.apply_ufunc(
             _rank_wrapper,
             obs_masked,
@@ -1264,6 +1290,8 @@ def kendalltau(
     if is_xr:
         # If dim is None (global reduction), use all dimensions as core dimensions
         icd = list(obs.dims) if dim is None else ([dim] if isinstance(dim, (str, int)) else list(dim))
+        # Kendall tau needs the full core slice (allow_rechunk below); warn if huge.
+        _warn_if_core_chunk_large(obs, icd)
 
         result = xr.apply_ufunc(
             _kendalltau_onlytau,
@@ -1352,6 +1380,7 @@ def CCC(
     >>> CCC(obs, mod)
     0.9984779299847792
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -1431,6 +1460,7 @@ def E1_prime(
     >>> E1_prime(obs, mod)
     0.0
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
@@ -1504,6 +1534,7 @@ def IOA_prime(
     >>> IOA_prime(obs, mod)
     0.8
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)

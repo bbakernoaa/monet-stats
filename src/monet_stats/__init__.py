@@ -142,12 +142,14 @@ from .utils_stats import (
     _resolve_axis_to_dim,
     _update_history,
     angular_difference,
+    chunk_bytes,
     circlebias,
     circlebias_m,
     correlation,
     mae,
     matchedcompressed,
     matchmasks,
+    recommend_chunks,
     rmse,
 )
 
@@ -305,6 +307,9 @@ __all__ = [
     "rmse",
     "mae",
     "correlation",
+    "chunk_bytes",
+    "recommend_chunks",
+    "stats",
     # performance
     "get_chunk_recommendation",
     "apply_lazy_threshold",
@@ -471,22 +476,14 @@ def stats(
                 except Exception:
                     res[p_name] = np.nan
 
-        # Include plugins
-        if plugins:
-            for p_name in plugins:
-                try:
-                    res[p_name] = plugin_manager.compute_metric(p_name, obs, mod)
-                except Exception:
-                    res[p_name] = np.nan
-
         try:
-            res["POD"] = POD(obs, mod, threshold, axis=axis)
-            res["FAR"] = FAR(obs, mod, threshold, axis=axis)
-            res["HSS"] = HSS(obs, mod, threshold, axis=axis)
-            res["CSI"] = CSI(obs, mod, threshold, axis=axis)
-            res["TSS"] = TSS(obs, mod, threshold, axis=axis)
-            res["ETS"] = ETS(obs, mod, threshold, axis=axis)
-            res["FBI"] = FBI(obs, mod, threshold, axis=axis)
+            # One contingency table for all table-based scores.
+            from .contingency_metrics import _contingency_table, _score_from_counts
+
+            _a, _b, _c, _d = _contingency_table(obs, mod, threshold, None, axis=axis)
+            for _kind in ("POD", "FAR", "HSS", "CSI", "TSS", "ETS", "FBI"):
+                _v = _score_from_counts(_a, _b, _c, _d, _kind)
+                res[_kind] = _v.item() if np.ndim(_v) == 0 else _v
             res["BSS_binary"] = BSS_binary(obs, mod, threshold, axis=axis)
         except Exception:
             res["POD"] = np.nan
@@ -527,13 +524,15 @@ def stats(
             "CRMSE": CRMSE(obs, mod, axis=axis),
             "MdnB": MdnB(obs, mod, axis=axis),
             "KGE": KGE(obs, mod, axis=axis),
-            "R2": R2(obs, mod, axis=axis),
             "CCC": CCC(obs, mod, axis=axis),
             "NMSE": NMSE(obs, mod, axis=axis),
             "FAC2": FAC2(obs, mod, axis=axis),
             "MG": MG(obs, mod, axis=axis, weights=weights),
             "VG": VG(obs, mod, axis=axis, weights=weights),
         }
+        # R2 is exactly R**2 (see correlation_metrics.R2); reuse the R graph.
+        _r = metrics_lazy["R"]
+        metrics_lazy["R2"] = _update_history(_r**2, "R2") if isinstance(_r, xr.DataArray) else _r**2
 
         # Include plugins (lazy evaluation)
         if plugins:
@@ -543,15 +542,27 @@ def stats(
                 except Exception:
                     metrics_lazy[p_name] = xr.DataArray(np.nan)
 
-        # Contingency scores (optional if threshold is valid)
+        # Contingency scores (optional if threshold is valid). Compute the
+        # 2x2 table once and derive all scores from it, instead of rebuilding
+        # the table (and its event masks) once per score.
         try:
-            metrics_lazy["POD"] = POD(obs, mod, threshold, axis=axis)
-            metrics_lazy["FAR"] = FAR(obs, mod, threshold, axis=axis)
-            metrics_lazy["HSS"] = HSS(obs, mod, threshold, axis=axis)
-            metrics_lazy["CSI"] = CSI(obs, mod, threshold, axis=axis)
-            metrics_lazy["TSS"] = TSS(obs, mod, threshold, axis=axis)
-            metrics_lazy["ETS"] = ETS(obs, mod, threshold, axis=axis)
-            metrics_lazy["FBI"] = FBI(obs, mod, threshold, axis=axis)
+            from .contingency_metrics import _contingency_table, _score_from_counts
+
+            _a, _b, _c, _d = _contingency_table(obs, mod, threshold, None, axis=axis)
+            for _kind, _hist in [
+                ("POD", "Probability of Detection (POD)"),
+                ("FAR", "False Alarm Rate (FAR)"),
+                ("HSS", "Heidke Skill Score (HSS)"),
+                ("CSI", "Critical Success Index (CSI)"),
+                ("TSS", "True Skill Statistic (TSS)"),
+                ("ETS", "Equitable Threat Score (ETS)"),
+                ("FBI", "Frequency Bias Index (FBI)"),
+            ]:
+                _res = _score_from_counts(_a, _b, _c, _d, _kind)
+                if isinstance(_res, xr.DataArray):
+                    _res.attrs = obs.attrs.copy() if hasattr(obs, "attrs") else {}
+                    _res = _update_history(_res, _hist)
+                metrics_lazy[_kind] = _res
             metrics_lazy["BSS_binary"] = BSS_binary(obs, mod, threshold=threshold, axis=axis)
         except (ValueError, TypeError):
             # If thresholding fails during graph construction
