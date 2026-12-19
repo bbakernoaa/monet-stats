@@ -7,7 +7,7 @@ from typing import Iterable, Optional, Union
 import numpy as np
 import xarray as xr
 
-from .utils_stats import _resolve_axis_to_dim, _update_history, ensure_single_chunk
+from .utils_stats import _align_mixed_pair, _resolve_axis_to_dim, _update_history, ensure_single_chunk
 
 __all__ = ["DynamicTimeWarping", "CrossWaveletTransform", "PhaseError"]
 
@@ -43,6 +43,7 @@ def DynamicTimeWarping(
     xarray.DataArray, numpy.ndarray, or float
         The DTW distance.
     """
+    obs, mod = _align_mixed_pair(obs, mod)
 
     def _dtw_numpy(o: np.ndarray, m: np.ndarray) -> float:
         o_valid = o[~np.isnan(o)]
@@ -80,6 +81,23 @@ def DynamicTimeWarping(
 
         obs = ensure_single_chunk(obs, core_dims_obs)
         mod = ensure_single_chunk(mod, core_dims_mod)
+        from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+        from .utils_stats import _is_dask_backed
+        if has_rust_core():
+            is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
+            def _dtw_rust(ob, mb):
+                co = int(np.prod(ob.shape[-len(core_dims_obs):], dtype=int)) if core_dims_obs else 1
+                cm = int(np.prod(mb.shape[-len(core_dims_mod):], dtype=int)) if core_dims_mod else 1
+                o_s = ob.shape[:-len(core_dims_obs)] if core_dims_obs else ()
+                no = int(np.prod(o_s, dtype=int)) if o_s else 1
+                r = rust_core.dtw_f64(
+                    np.ascontiguousarray(ob, dtype=np.float64).reshape(no, co),
+                    np.ascontiguousarray(mb, dtype=np.float64).reshape(no, cm),
+                    allow_rayon_in_task(is_d),
+                )
+                return r.reshape(o_s) if o_s else np.asarray(r[0])
+            res = xr.apply_ufunc(_dtw_rust, obs, mod, input_core_dims=[core_dims_obs, core_dims_mod], output_core_dims=[[]], dask="parallelized", output_dtypes=[float], exclude_dims=set(core_dims_obs) | set(core_dims_mod))
+            return _update_history(res, "Dynamic Time Warping (DTW)")
 
         res = xr.apply_ufunc(
             _dtw_numpy,
@@ -101,7 +119,12 @@ def DynamicTimeWarping(
     if axis is None:
         return _dtw_numpy(o_arr.flatten(), m_arr.flatten())
 
-    res = np.apply_along_axis(lambda x, y: _dtw_numpy(x, y), axis, o_arr, m_arr)
+    _ax = int(axis) % o_arr.ndim
+    _o_moved = np.moveaxis(o_arr, _ax, -1)
+    _m_moved = np.moveaxis(m_arr, _ax, -1)
+    _o_flat = _o_moved.reshape(-1, _o_moved.shape[-1])
+    _m_flat = _m_moved.reshape(-1, _m_moved.shape[-1])
+    res = np.array([_dtw_numpy(a, b) for a, b in zip(_o_flat, _m_flat)]).reshape(_o_moved.shape[:-1])
     return res.item() if np.ndim(res) == 0 else res
 
 
@@ -139,6 +162,7 @@ def CrossWaveletTransform(
     xarray.DataArray or numpy.ndarray
         The Cross-Wavelet Transform (complex array).
     """
+    obs, mod = _align_mixed_pair(obs, mod)
     if widths is None:
         widths = np.arange(1, 31)
 
@@ -165,21 +189,22 @@ def CrossWaveletTransform(
         return cwt_obs.astype(complex) * np.conj(cwt_mod.astype(complex))
 
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
-        obs = ensure_single_chunk(obs, dim)
-        mod = ensure_single_chunk(mod, dim)
+        xdim = dim if dim in obs.dims else obs.dims[axis]
+        obs = ensure_single_chunk(obs, xdim)
+        mod = ensure_single_chunk(mod, xdim)
 
         res = xr.apply_ufunc(
             _xwt_numpy,
             obs,
             mod,
-            input_core_dims=[[dim], [dim]],
-            output_core_dims=[["scale", dim]],
+            input_core_dims=[[xdim], [xdim]],
+            output_core_dims=[["scale", xdim]],
             kwargs={"w": widths},
             vectorize=True,
             dask="parallelized",
             output_dtypes=[complex],
-            dask_gufunc_kwargs={"output_sizes": {"scale": len(widths), dim: obs.sizes[dim]}},
-            exclude_dims={dim},
+            dask_gufunc_kwargs={"output_sizes": {"scale": len(widths), xdim: obs.sizes[xdim]}},
+            exclude_dims={xdim},
         )
         res = res.assign_coords(scale=widths)
         return _update_history(res, "Cross-Wavelet Transform (XWT)")
@@ -220,6 +245,7 @@ def PhaseError(
     xarray.DataArray, numpy.ndarray, or float
         The timing offset (Mod_peak_index - Obs_peak_index).
     """
+    obs, mod = _align_mixed_pair(obs, mod)
 
     def _phase_error_numpy(o: np.ndarray, m: np.ndarray) -> float:
         if np.all(np.isnan(o)) or np.all(np.isnan(m)):
@@ -237,6 +263,10 @@ def PhaseError(
         else:
             core_dims = list(reduction_dim)
 
+        from ._engine import execute_plan, has_rust_core
+        if has_rust_core() and len(core_dims) == 1:
+            # 1-pass chunked argmax reduction without forcing core_dims into a single chunk!
+            return _update_history(execute_plan(obs, mod, metrics=("PHASE_ERROR",), dim=core_dims[0])["PHASE_ERROR"], "Phase Error")
         # Ensure laziness and apply ufunc
         obs = ensure_single_chunk(obs, core_dims)
         mod = ensure_single_chunk(mod, core_dims)

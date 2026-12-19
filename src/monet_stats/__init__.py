@@ -57,8 +57,21 @@ from .distribution_metrics import (
     SinkhornDistance,
     WassersteinDistance,
     quantile_bias,
+    streaming_quantile_metric,
 )
 from .efficiency_metrics import MAPE, MASE, NSE, PC, NSElog, NSEm, mNSE, mse_skill_score, rNSE
+from .grouped import (
+    DERIVABLE_METRICS,
+    FIRST_PASS_METRICS,
+    build_composite_label,
+    compute_grouped_metrics,
+    derive_metrics_from_sums,
+    format_lead_day_label,
+    grouped_metrics_dataset,
+    split_composite_label,
+    split_group_dataset,
+    supported_metrics,
+)
 from .error_metrics import (
     COE,
     CORR_INDEX,
@@ -150,16 +163,29 @@ from .uncertainty import (
 from .utils_stats import (
     _update_history,
     angular_difference,
+    chunk_bytes,
     circlebias,
     circlebias_m,
     correlation,
     mae,
     matchedcompressed,
     matchmasks,
+    recommend_chunks,
     rmse,
 )
 
 __all__ = [
+    # grouped (sufficient-statistics reductions over labeled groups)
+    "DERIVABLE_METRICS",
+    "FIRST_PASS_METRICS",
+    "build_composite_label",
+    "compute_grouped_metrics",
+    "derive_metrics_from_sums",
+    "format_lead_day_label",
+    "grouped_metrics_dataset",
+    "split_composite_label",
+    "split_group_dataset",
+    "supported_metrics",
     # analysis
     "resample_data",
     "climatology",
@@ -287,6 +313,7 @@ __all__ = [
     "anomaly_correlation",
     "mse_skill_score",
     "quantile_bias",
+    "streaming_quantile_metric",
     "CRPSS",
     "spread_rmse",
     "vector_rmse",
@@ -322,6 +349,9 @@ __all__ = [
     "rmse",
     "mae",
     "correlation",
+    "chunk_bytes",
+    "recommend_chunks",
+    "stats",
     # performance
     "get_chunk_recommendation",
     "apply_lazy_threshold",
@@ -353,6 +383,7 @@ def stats(
     join: str = "inner",
     metrics: Optional[Iterable[str]] = None,
     lazy: bool = False,
+    approx_quantiles: bool = False,
 ) -> Union[Dict[str, Any], xr.Dataset]:
     """
     Calculate summary statistics for observations and model results (Aero Protocol).
@@ -435,8 +466,8 @@ def stats(
     0.06666666666666665
     """
     if isinstance(data, pd.DataFrame):
-        if lazy or metrics is not None or join != "inner":
-            raise ValueError("lazy, metrics, and join options require xarray inputs.")
+        if lazy or approx_quantiles or metrics is not None or join != "inner":
+            raise ValueError("lazy, approx_quantiles, metrics, and join options require xarray inputs.")
         keep = np.ones(len(data), dtype=bool)
         if minval is not None:
             keep &= (data[obs_name] >= minval).fillna(False).to_numpy(dtype=bool)
@@ -497,13 +528,22 @@ def stats(
                     res[p_name] = np.nan
 
         try:
-            res["POD"] = POD(obs, mod, threshold, axis=axis)
-            res["FAR"] = FAR(obs, mod, threshold, axis=axis)
-            res["HSS"] = HSS(obs, mod, threshold, axis=axis)
-            res["CSI"] = CSI(obs, mod, threshold, axis=axis)
-            res["TSS"] = TSS(obs, mod, threshold, axis=axis)
-            res["ETS"] = ETS(obs, mod, threshold, axis=axis)
-            res["FBI"] = FBI(obs, mod, threshold, axis=axis)
+            # One contingency table for all table-based scores.
+            from . import contingency_metrics as _cm
+
+            _a, _b, _c, _d = _cm._contingency_table(obs, mod, threshold, None, axis=axis)
+            _helpers = {
+                "POD": _cm._pod_from_counts,
+                "FAR": _cm._far_from_counts,
+                "HSS": _cm._hss_from_counts,
+                "CSI": _cm._csi_from_counts,
+                "TSS": _cm._tss_from_counts,
+                "ETS": _cm._ets_from_counts,
+                "FBI": _cm._fbi_from_counts,
+            }
+            for _kind, _helper in _helpers.items():
+                _v = _helper(obs, _a, _b, _c, _d)
+                res[_kind] = _v.item() if hasattr(_v, "item") and np.ndim(_v) == 0 else _v
             res["BSS_binary"] = BSS_binary(obs, mod, threshold, axis=axis)
         except Exception:
             res["POD"] = np.nan
@@ -529,12 +569,15 @@ def stats(
             threshold=threshold,
             metrics=metrics,
             defaults=SUMMARY_METRICS,
+            approx_quantiles=approx_quantiles,
             minval=minval,
             maxval=maxval,
         )
 
         # Include plugins (lazy evaluation)
         if plugins:
+            from .utils_stats import _prepare_pairs as _pp_plug
+            obs, mod, _, _, _ = _pp_plug(data[obs_name], data[mod_name], join=join, weights=weights, minval=minval, maxval=maxval)
             for p_name in plugins:
                 try:
                     metrics_lazy[p_name] = plugin_manager.compute_metric(p_name, obs, mod, axis=axis)
@@ -547,7 +590,8 @@ def stats(
         ds_lazy = _update_history(xr.Dataset(variables), f"Summary statistics (axis={resolved_axis})")
         if lazy:
             return ds_lazy
-        ds_computed = ds_lazy.compute()
+        from ._engine.runtime import smart_compute
+        ds_computed = smart_compute(ds_lazy)
 
         results = {}
         for k, v in metrics_lazy.items():
