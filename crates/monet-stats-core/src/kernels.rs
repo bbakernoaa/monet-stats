@@ -807,11 +807,11 @@ fn eval_boot_state(s: &[f64], code: u8, min_p: f64) -> f64 {
     let sse = (m2m + m2o - 2.0 * cov).max(0.0) + w * bias * bias;
     let mse = sse / w;
     match code {
-        0 => bias,
+        0 => s[2] / w,
         1 => wad / w,
         2 => mse,
         3 => mse.sqrt(),
-        4 | 5 | 7 | 8 => {
+        4 | 5 | 7 => {
             let (vo, vm, cv) = (m2o / w, m2m / w, cov / w);
             let sd = (vo * vm).sqrt();
             if !(sd > 0.0) { return f64::NAN; }
@@ -822,11 +822,15 @@ fn eval_boot_state(s: &[f64], code: u8, min_p: f64) -> f64 {
                 7 => if vo > 0.0 && mo != 0.0 {
                     1.0 - ((r - 1.0).powi(2) + ((vm / vo).sqrt() - 1.0).powi(2) + (mm / mo - 1.0).powi(2)).sqrt()
                 } else { f64::NAN },
-                _ => if vo + vm + bias * bias > 0.0 { 2.0 * cv / (vo + vm + bias * bias) } else { f64::NAN },
+                _ => f64::NAN,
             }
         }
-        6 => if m2o > 0.0 { 1.0 - sse / m2o } else { f64::NAN },
-        9 => if mo != 0.0 { 100.0 * bias / mo } else { f64::NAN },
+        6 => if m2o > 0.0 { 1.0 - sse / m2o } else if sse == 0.0 { 1.0 } else { f64::NEG_INFINITY },
+        8 => {
+            let scale = (m2o + m2m) / w + bias * bias;
+            if scale > 0.0 { 2.0 * (cov / w) / scale } else { f64::NAN }
+        }
+        9 => if mo != 0.0 { 100.0 * (s[2] / w) / mo } else { f64::NAN },
         10 => if mo != 0.0 { 100.0 * (wad / w) / mo } else { f64::NAN },
         _ => f64::NAN,
     }
@@ -852,6 +856,8 @@ pub fn paired_block_bootstrap_batch<T: SampleFloat>(
         let mut blk_f = vec![[0.0; Layout::BASE_LEN]; n_time];
         let mut blk_c = vec![[0.0; Layout::BASE_LEN]; n_time];
         let add = |st: &mut [f64], o: f64, m: f64| {
+            // Summing residuals directly preserves exact ties in MB and NMB sign tests.
+            st[2] += m - o;
             st[3] += 1.0; st[4] += 1.0;
             let (mut wa, mut wmo, mut wmm, mut wm2o, mut wm2m, mut wcov) = (st[6], st[7], st[8], st[9], st[10], st[11]);
             pebay_step(&mut wa, &mut wmo, &mut wmm, &mut wm2o, &mut wm2m, &mut wcov, o, m, 1.0);

@@ -272,3 +272,100 @@ def test_whole_plane_storm_windows_preserve_labels_and_nan_behavior(chunked, mon
     monkeypatch.setattr(runtime, "_ENGINE", "python")
     expected = ms.find_storm_centers(field, window_size=31, threshold=-1).compute()
     xr.testing.assert_equal(actual, expected)
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+def test_lazy_auxiliaries_keep_retained_labels():
+    pytest.importorskip("dask.array")
+    obs = xr.DataArray(
+        [[1., 2.], [3., 4.]],
+        dims=("slot", "time"),
+        coords={"slot": ["A", "B"], "latitude": ("slot", [41., 42.])},
+    )
+    mod = obs + xr.DataArray([[1., 4.], [2., 1.]], dims=obs.dims)
+    weights = xr.DataArray([1., 3.], dims="time").chunk(time=1)
+    expected = xr.DataArray([3.25, 1.25], dims="slot", coords={"slot": obs.slot, "latitude": obs.latitude})
+    dataset = xr.Dataset({"Obs": obs, "Mod": mod})
+    results = (
+        ms.MB(obs, mod, axis="time", weights=weights),
+        dataset.monet_stats.stats(dim="time", metrics=["MB"], weights=weights, lazy=True).MB,
+    )
+    for result in results:
+        assert result.chunks is not None
+        xr.testing.assert_allclose(result.compute(), expected)
+    empty = ms.MB(obs.isel(slot=slice(0, 0)), mod.isel(slot=slice(0, 0)), axis="time", weights=weights.compute())
+    xr.testing.assert_allclose(empty, expected.isel(slot=slice(0, 0)))
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+@pytest.mark.parametrize("chunked", [False, True])
+def test_group_labels_outside_data_indexes(chunked):
+    dataset = xr.Dataset({"Obs": ("time", [1., 2., 3.]), "Mod": ("time", [2., 4., 6.])},
+                         coords={"time": [0, 1, 2]})
+    labels = xr.DataArray(["a", "b", "b"], dims="time", coords={"time": [0, 1, 20]})
+    regions = xr.DataArray(np.array([1, 1, 1], dtype=np.uint64), dims="time", coords={"time": [0, 2, 30]})
+    if chunked:
+        pytest.importorskip("dask.array")
+        regions = regions.chunk(time=2)
+    result = ms.grouped_metrics_dataset(dataset, labels, ["n", "mb"], "Obs", "Mod",
+                                        region_bitmask=regions, region_names=["all"]).compute()
+    np.testing.assert_array_equal(result.n, [[1], [0]])
+    np.testing.assert_allclose(result.mb, [[1.], [np.nan]], equal_nan=True)
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+@pytest.mark.parametrize("chunked", [False, True])
+def test_relative_scores_preserve_zero_denominators(chunked, monkeypatch):
+    obs = xr.DataArray([[0., 2., 5.], [-2., 3., 0.], [0., 2., 3.]], dims=("case", "time"))
+    mod = xr.DataArray([[1., 3., 5.], [2., 4., 0.], [0., 3., 4.]], dims=obs.dims)
+    if chunked:
+        pytest.importorskip("dask.array")
+        obs, mod = obs.chunk(time=1), mod.chunk(time=2)
+    metrics = (ms.MNB, ms.MNE, ms.MAPE, ms.RMSPE, ms.FB, ms.FE)
+    actual = [metric(obs, mod, axis="time").compute() for metric in metrics]
+    monkeypatch.setattr(runtime, "_ENGINE", "python")
+    for metric, result in zip(metrics, actual, strict=True):
+        xr.testing.assert_allclose(result, metric(obs, mod, axis="time").compute())
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+@pytest.mark.parametrize("chunked", [False, True])
+def test_nse_variants_keep_observation_only_reference(chunked):
+    obs = xr.DataArray([1., 2., np.nan, 4., 10., 5.], dims="time")
+    mod = xr.DataArray([1., np.nan, 6., 4., 5., 8.], dims="time")
+    if chunked:
+        pytest.importorskip("dask.array")
+        obs, mod = obs.chunk(time=2), mod.chunk(time=3)
+    np.testing.assert_allclose(ms.mNSE(obs, mod).compute(), 0.3548387096774194)
+    np.testing.assert_allclose(ms.rNSE(obs, mod).compute(), 0.9542660068975859)
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+def test_phase_error_keeps_global_offsets_across_ragged_chunks(monkeypatch):
+    pytest.importorskip("dask.array")
+    obs = xr.DataArray([[0., 1., 2., 7., 3., 4.], [1., 8., 2., 8., 2., 0.]], dims=("site", "time")).chunk(
+        {"site": 1, "time": (2, 3, 1)}
+    )
+    mod = xr.DataArray([[0., 1., 2., 3., 4., 8.], [1., 5., 6., 7., 8., 0.]], dims=obs.dims).chunk(time=2)
+    actual = ms.PhaseError(obs, mod, axis="time").compute()
+    monkeypatch.setattr(runtime, "_ENGINE", "python")
+    xr.testing.assert_allclose(actual, ms.PhaseError(obs, mod, axis="time").compute())
+
+
+@pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
+@pytest.mark.parametrize("metric", ["MB", "NMB", "CCC", "NSE"])
+def test_bootstrap_preserves_ties_and_constant_series(metric, monkeypatch):
+    rng = np.random.default_rng(501)
+    obs = xr.DataArray(rng.integers(1, 7, (4, 32)).astype(float), dims=("site", "time"))
+    forecast = obs + xr.DataArray(rng.integers(-1, 2, (4, 32)), dims=obs.dims)
+    control = obs + xr.DataArray(rng.integers(-3, 4, (4, 32)), dims=obs.dims)
+    if metric == "CCC":
+        forecast = xr.full_like(obs, 3.)
+    if metric == "NSE":
+        obs = forecast = xr.full_like(obs, 3.)
+    args = dict(metric=metric, seed=7, n_boot=50, block_size=7)
+    actual = ms.paired_block_bootstrap(obs, forecast, control, **args)
+    monkeypatch.setattr(runtime, "_ENGINE", "python")
+    expected = ms.paired_block_bootstrap(obs, forecast, control, **args)
+    for name in ("forecast_score", "control_score", "resample_count", "significance_strength"):
+        xr.testing.assert_allclose(actual[name], expected[name])

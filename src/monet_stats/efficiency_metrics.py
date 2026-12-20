@@ -244,10 +244,7 @@ def rNSE(
     epsilon = 1e-8
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) or isinstance(mod, xr.DataArray):
-        from ._engine import execute_plan, has_rust_core
-        if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('RNSE',), dim=axis, weights=weights)['RNSE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'rNSE')
+        # Reference variability includes observations with a missing forecast.
         if not isinstance(obs, xr.DataArray):
             obs = xr.DataArray(obs, dims=mod.dims, coords=mod.coords)
         if not isinstance(mod, xr.DataArray):
@@ -335,10 +332,7 @@ def mNSE(
     """
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) or isinstance(mod, xr.DataArray):
-        from ._engine import execute_plan, has_rust_core
-        if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MNSE',), dim=axis, weights=weights, weight_ioa=(weights is not None))['MNSE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'mNSE')
+        # Reference variability includes observations with a missing forecast.
         if not isinstance(obs, xr.DataArray):
             obs = xr.DataArray(obs, dims=mod.dims, coords=mod.coords)
         if not isinstance(mod, xr.DataArray):

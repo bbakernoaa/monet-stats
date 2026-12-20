@@ -193,6 +193,23 @@ def align_weight_lazy(weights: Any, template: xr.DataArray, join: str = "inner")
     return weights
 
 
+def _broadcast_labels(labels, template, order, fill_value):
+    """Match indexed labels to the paired data before any positional broadcast."""
+    shared = labels.indexes.keys() & template.indexes.keys() & set(labels.dims)
+    labels = labels.reindex({dim: template.indexes[dim] for dim in shared}, fill_value=fill_value)
+    return labels.broadcast_like(template).transpose(*order)
+
+
+def _unique_names(occupied, candidates):
+    names = []
+    for name in candidates:
+        while name in occupied:
+            name = "_" + name
+        names.append(name)
+        occupied.add(name)
+    return names
+
+
 def execute_plan(
     obs: xr.DataArray,
     mod: xr.DataArray,
@@ -253,26 +270,39 @@ def execute_plan(
     o_t = obs_b.transpose(*order)
     m_t = mod_b.transpose(*order)
     n_non, n_core = len(noncore), len(dims_list)
-    coords = {d: o_t.coords[d] for d in noncore if d in o_t.coords}
+    coords = {
+        name: coord for name, coord in o_t.coords.merge(m_t.coords).coords.items()
+        if set(coord.dims).issubset(noncore)
+    }
+    bucket_dim, slot_dim, p2_dim, component_dim = _unique_names(
+        set(coords) | set(noncore), ("_bucket", "slot", "p2_slot", "_mcomp")
+    )
 
     has_w = w_aligned is not None
     w_core_only = has_w and set(w_aligned.dims).issubset(dims_list)
+    r_core_only = region_bitmask is not None and set(region_bitmask.dims).issubset(dims_list)
+    if w_core_only or r_core_only:
+        # Construct an indexed template without selecting from possibly empty retained dimensions.
+        core_template = xr.DataArray(
+            np.broadcast_to(0, tuple(o_t.sizes[d] for d in dims_list)),
+            dims=dims_list,
+            coords={d: o_t.coords[d] for d in dims_list if d in o_t.indexes},
+        )
     if has_w:
         w_t = (
-            w_aligned.broadcast_like(o_t.isel({d: 0 for d in noncore}, drop=True)).transpose(*dims_list)
+            w_aligned.broadcast_like(core_template).transpose(*dims_list)
             if w_core_only
             else w_aligned.broadcast_like(o_t).transpose(*order)
         )
     else:
         w_t = None
 
-    g_t = group_codes.broadcast_like(o_t).transpose(*order).astype(np.int32) if group_codes is not None else None
-    r_core_only = region_bitmask is not None and set(region_bitmask.dims).issubset(dims_list)
+    g_t = _broadcast_labels(group_codes, o_t, order, -1).astype(np.int32) if group_codes is not None else None
     if region_bitmask is not None:
         r_t = (
-            region_bitmask.broadcast_like(o_t.isel({d: 0 for d in noncore}, drop=True)).transpose(*dims_list).astype(np.uint64)
+            _broadcast_labels(region_bitmask, core_template, dims_list, 0).astype(np.uint64)
             if r_core_only
-            else region_bitmask.broadcast_like(o_t).transpose(*order).astype(np.uint64)
+            else _broadcast_labels(region_bitmask, o_t, order, 0).astype(np.uint64)
         )
     else:
         r_t = None
@@ -288,7 +318,18 @@ def execute_plan(
     if is_dask:
         import dask.array as da
 
+        if not (_is_dask_backed(o_t) or _is_dask_backed(m_t)):
+            chunks = {}
+            for auxiliary in (w_t, g_t, r_t):
+                if auxiliary is not None and _is_dask_backed(auxiliary):
+                    for dim_name, sizes in auxiliary.chunksizes.items():
+                        chunks.setdefault(dim_name, sizes)
+            o_t = o_t.chunk({dim: chunks.get(dim, "auto") for dim in order})
+        if not _is_dask_backed(o_t):
+            o_t = o_t.chunk(m_t.chunksizes)
         o_t, m_t = _align_mixed_pair(o_t, m_t)
+        if not _is_dask_backed(m_t):
+            m_t = m_t.chunk(o_t.chunksizes)
         use_f32 = (
             o_t.dtype == np.float32
             and m_t.dtype == np.float32
@@ -323,10 +364,10 @@ def execute_plan(
             r_ind = data_ind
 
         # Optional 1D global index offset for exact single-axis PhaseError / argmax
-        if (layout.flags & FLAG_EXTREMA) and n_core == 1:
+        if n_core == 1 and any(metric.upper() == "PHASE_ERROR" for metric in metrics):
             c_sizes = o_t.chunksizes[dims_list[0]]
             starts = np.concatenate([[0], np.cumsum(c_sizes)[:-1]]).astype(np.int64)
-            off_da = da.from_array(np.repeat(starts, c_sizes), chunks=c_sizes)
+            off_da = da.from_array(starts, chunks=1)
             off_ind = (n_non,)
         else:
             off_da = da.from_array(np.array([0], dtype=np.int64), chunks=(1,))
@@ -383,7 +424,8 @@ def execute_plan(
             off_da, off_ind,
             adjust_chunks={ax: 1 for ax in core_ind},
             new_axes={bkt_ax: n_buckets, sl_ax: layout.total_slots},
-            align_arrays=True,
+            # Inputs share chunk boundaries. The offset input has one value per core block.
+            align_arrays=False,
             concatenate=True,
             dtype=np.float64,
             meta=np.empty(0, dtype=np.float64),
@@ -399,7 +441,7 @@ def execute_plan(
             split_every=split_every,
             meta=np.empty(0, dtype=np.float64),
         )
-        state = xr.DataArray(reduced, dims=[*noncore, "_bucket", "slot"], coords=coords)
+        state = xr.DataArray(reduced, dims=[*noncore, bucket_dim, slot_dim], coords=coords)
     else:
         nb_s = tuple(o_t.sizes[d] for d in noncore)
         n_out = int(np.prod(nb_s, dtype=int)) if n_non else 1
@@ -432,27 +474,27 @@ def execute_plan(
         )
         state = xr.DataArray(
             st.reshape(*nb_s, n_buckets, layout.total_slots),
-            dims=[*noncore, "_bucket", "slot"],
+            dims=[*noncore, bucket_dim, slot_dim],
             coords=coords,
         )
 
     # Optional Pass 2 (only executed when IOA / d1 / E1 / mNSE / rNSE / WDIOA / WDAC requested)
     p2_state: xr.DataArray | None = None
     if layout.p2_total_slots > 0:
-        u_cnt_s = state.isel(slot=5, drop=True)
-        w_sum_s = state.isel(slot=6, drop=True)
-        mo_u = state.isel(slot=13, drop=True).where(u_cnt_s > 0)
-        mo_w = state.isel(slot=7, drop=True).where(w_sum_s > 0)
+        u_cnt_s = state.isel({slot_dim: 5}, drop=True)
+        w_sum_s = state.isel({slot_dim: 6}, drop=True)
+        mo_u = state.isel({slot_dim: 13}, drop=True).where(u_cnt_s > 0)
+        mo_w = state.isel({slot_dim: 7}, drop=True).where(w_sum_s > 0)
         if layout.flags & FLAG_CIRCULAR:
-            obs_c = state.isel(slot=0, drop=True)
-            mod_c = state.isel(slot=1, drop=True)
-            mo_rad = state.isel(slot=layout.circ_off + 4, drop=True) / obs_c.where(obs_c > 0)
-            mm_rad = state.isel(slot=layout.circ_off + 5, drop=True) / mod_c.where(mod_c > 0)
+            obs_c = state.isel({slot_dim: 0}, drop=True)
+            mod_c = state.isel({slot_dim: 1}, drop=True)
+            mo_rad = state.isel({slot_dim: layout.circ_off + 4}, drop=True) / obs_c.where(obs_c > 0)
+            mm_rad = state.isel({slot_dim: layout.circ_off + 5}, drop=True) / mod_c.where(mod_c > 0)
         else:
             mo_rad = xr.zeros_like(mo_u)
             mm_rad = xr.zeros_like(mo_u)
 
-        means_4 = xr.concat([mo_u, mo_w, mo_rad, mm_rad], dim="_mcomp").transpose(*noncore, "_bucket", "_mcomp")
+        means_4 = xr.concat([mo_u, mo_w, mo_rad, mm_rad], dim=component_dim).transpose(*noncore, bucket_dim, component_dim)
 
         if is_dask:
             import dask.array as da
@@ -504,7 +546,7 @@ def execute_plan(
                 dtype=np.float64,
                 meta=np.empty(0, dtype=np.float64),
             ).sum(axis=core_ind)
-            p2_state = xr.DataArray(p2_part, dims=[*noncore, "_bucket", "p2_slot"], coords=coords)
+            p2_state = xr.DataArray(p2_part, dims=[*noncore, bucket_dim, p2_dim], coords=coords)
         else:
             fn2 = rust_core.accumulate_pass2_f32 if use_f32 else rust_core.accumulate_pass2_f64
             p2_res = fn2(
@@ -525,18 +567,25 @@ def execute_plan(
             )
             p2_state = xr.DataArray(
                 p2_res.reshape(*nb_s, n_buckets, layout.p2_total_slots),
-                dims=[*noncore, "_bucket", "p2_slot"],
+                dims=[*noncore, bucket_dim, p2_dim],
                 coords=coords,
             )
 
     if n_buckets == 1 and group_codes is None and region_bitmask is None:
-        state = state.isel(_bucket=0, drop=True)
+        state = state.isel({bucket_dim: 0}, drop=True)
         if p2_state is not None:
-            p2_state = p2_state.isel(_bucket=0, drop=True)
+            p2_state = p2_state.isel({bucket_dim: 0}, drop=True)
+
+    elif bucket_dim != "_bucket":
+        # Grouped results expose this dimension to the grouped API. All input
+        # dimensions are reduced there, so the public bucket name is free.
+        state = state.drop_vars("_bucket", errors="ignore").rename({bucket_dim: "_bucket"})
+        if p2_state is not None:
+            p2_state = p2_state.drop_vars("_bucket", errors="ignore").rename({bucket_dim: "_bucket"})
 
     if standalone_error:
-        weight_sum = state.isel(slot=1, drop=True)
-        mean = state.isel(slot=0, drop=True) / weight_sum.where(weight_sum > 0)
+        weight_sum = state.isel({slot_dim: 1}, drop=True)
+        mean = state.isel({slot_dim: 0}, drop=True) / weight_sum.where(weight_sum > 0)
         return {standalone_error: np.sqrt(mean) if standalone_error == "RMSE" else mean}
 
     options = {
@@ -559,19 +608,25 @@ def execute_plan(
 
 def _finalize_scorecard_blocks(state, p2_state, options):
     """Derive all scalar scores for each retained chunk in a single task."""
-    states = xr.Dataset({"state": state})
+    occupied = set(state.dims) | set(state.coords)
     if p2_state is not None:
-        states["pass2"] = p2_state
+        occupied.update(p2_state.dims)
+    state_key, pass2_key = _unique_names(occupied, ("state", "pass2"))
+    states = xr.Dataset({state_key: state})
+    if p2_state is not None:
+        states[pass2_key] = p2_state
 
     def finalize_block(block, options):
         with np.errstate(divide="ignore", invalid="ignore"):
-            return xr.Dataset(finalize_from_states(block.state, block.get("pass2"), **options))
+            return xr.Dataset(finalize_from_states(block[state_key], block.get(pass2_key), **options))
 
-    example = xr.Dataset({"state": xr.DataArray(np.zeros(state.sizes["slot"]), dims="slot")})
+    slot_dim = state.dims[-1]
+    example = xr.Dataset({state_key: xr.DataArray(np.zeros(state.sizes[slot_dim]), dims=slot_dim)})
     if p2_state is not None:
-        example["pass2"] = xr.DataArray(np.zeros(p2_state.sizes["p2_slot"]), dims="p2_slot")
+        p2_dim = p2_state.dims[-1]
+        example[pass2_key] = xr.DataArray(np.zeros(p2_state.sizes[p2_dim]), dims=p2_dim)
     prototype = finalize_block(example, options)
-    sample = state.isel(slot=0, drop=True)
+    sample = state.isel({slot_dim: 0}, drop=True)
     template = xr.Dataset({
         name: xr.zeros_like(sample, dtype=value.dtype).assign_attrs(value.attrs)
         for name, value in prototype.data_vars.items()
@@ -593,7 +648,8 @@ def finalize_from_states(
     weight_ioa: bool,
 ) -> dict[str, xr.DataArray]:
     """Derive requested scores lazily from the reduced state tensor."""
-    s = lambda idx: state.isel(slot=idx, drop=True)
+    slot_dim = state.dims[-1]
+    s = lambda idx: state.isel({slot_dim: idx}, drop=True)
     obs_cnt, mod_cnt, mod_sum_all = s(0), s(1), s(2)
     pair_cnt, val_w, u_cnt, w_sum = s(3), s(4), s(5), s(6)
     w_mo, w_mm, w_m2o, w_m2m, w_cov, w_abs = s(7), s(8), s(9), s(10), s(11), s(12)
@@ -777,9 +833,9 @@ def finalize_from_states(
         elif up in CATEGORICAL_NAMES and layout.n_thresholds > 0:
             from .. import contingency_metrics as cat
             th = layout.thr_off
-            hits = state.isel(slot=slice(th, th + 3 * layout.n_thresholds, 3)).rename(slot="threshold")
-            obs_ev = state.isel(slot=slice(th + 1, th + 3 * layout.n_thresholds, 3)).rename(slot="threshold")
-            mod_ev = state.isel(slot=slice(th + 2, th + 3 * layout.n_thresholds, 3)).rename(slot="threshold")
+            hits = state.isel({slot_dim: slice(th, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
+            obs_ev = state.isel({slot_dim: slice(th + 1, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
+            mod_ev = state.isel({slot_dim: slice(th + 2, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
             if inv_threshold_order is not None:
                 hits = hits.isel(threshold=inv_threshold_order)
                 obs_ev = obs_ev.isel(threshold=inv_threshold_order)
@@ -824,7 +880,7 @@ def finalize_from_states(
                     np.nan,
                 )
         elif up in PASS2_SUPPORTED and p2_state is not None:
-            p2 = lambda idx: p2_state.isel(p2_slot=idx, drop=True)
+            p2 = lambda idx: p2_state.isel({p2_state.dims[-1]: idx}, drop=True)
             if up in ("IOA", "IOA_M", "IOA_PRIME"):
                 den = p2(layout.p2_offsets[P2_IOA_SQ])
                 num = w_sse if weight_ioa else u_sse

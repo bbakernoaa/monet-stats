@@ -241,7 +241,8 @@ pub(crate) fn update_usable_sample(
     let full_rel = layout.flags.contains(PlanFlags::REL_RATIO);
     if full_rel || layout.flags.contains(PlanFlags::BIAS_RATIOS) {
         let rl = layout.rel_off;
-        if o != 0.0 {
+        // Xarray skips NaN ratios (0/0) but keeps signed infinities.
+        if o != 0.0 || diff != 0.0 {
             let rel = diff / o;
             s[rl] += 1.0;
             s[rl + 1] += rel;
@@ -254,7 +255,7 @@ pub(crate) fn update_usable_sample(
         if full_rel {
             s[rl + 5] += adiff / o.abs().max(1e-8);
             let sum = m + o;
-            if sum != 0.0 {
+            if sum != 0.0 || diff != 0.0 {
                 s[rl + 6] += 1.0;
                 s[rl + 7] += diff / sum;
                 s[rl + 8] += adiff / sum;
