@@ -8,6 +8,7 @@ import monet_stats as ms
 from monet_stats._engine import runtime
 from monet_stats._engine.runtime import has_rust_core
 from monet_stats._verification_legacy import SUMMARY_METRICS, _EVENT_SCORES, _build_scorecard as legacy_scorecard
+from monet_stats.error_metrics import RMSPE
 
 
 def _make_paired_dataset(dtype=np.float32, chunked: bool = True):
@@ -321,7 +322,7 @@ def test_relative_scores_preserve_zero_denominators(chunked, monkeypatch):
     if chunked:
         pytest.importorskip("dask.array")
         obs, mod = obs.chunk(time=1), mod.chunk(time=2)
-    metrics = (ms.MNB, ms.MNE, ms.MAPE, ms.RMSPE, ms.FB, ms.FE)
+    metrics = (ms.MNB, ms.MNE, ms.MAPE, RMSPE, ms.FB, ms.FE)
     actual = [metric(obs, mod, axis="time").compute() for metric in metrics]
     monkeypatch.setattr(runtime, "_ENGINE", "python")
     for metric, result in zip(metrics, actual, strict=True):
