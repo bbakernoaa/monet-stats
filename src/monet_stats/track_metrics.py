@@ -370,39 +370,31 @@ def find_storm_center(
     if method not in ("min", "max"):
         raise ValueError("method must be 'min' or 'max'")
 
-    noncore = [d for d in data.dims if d not in (lat_dim, lon_dim)]
-    d_ord = data.transpose(*noncore, lat_dim, lon_dim)
-    ny, nx = d_ord.sizes[lat_dim], d_ord.sizes[lon_dim]
-    # Pure lazy argmin/argmax over flattened spatial plane via xr.apply_ufunc (parallel over time/ensemble)
-    d_sc = ensure_single_chunk(d_ord, [lat_dim, lon_dim])
-    lat_vals = np.asarray(d_ord.coords[lat_dim].values) if lat_dim in d_ord.coords else np.arange(ny)
-    lon_vals = np.asarray(d_ord.coords[lon_dim].values) if lon_dim in d_ord.coords else np.arange(nx)
+    nx = data.sizes[lon_dim]
+    reduce_dims = [lat_dim, lon_dim]
+    if not nx or not data.sizes[lat_dim]:
+        empty = xr.full_like(data.sum(reduce_dims), np.nan, dtype=float)
+        return _update_history(xr.Dataset({"lat": empty, "lon": empty}), f"find_storm_center ({method})")
 
-    def _center_coords(plane):
-        o_s = plane.shape[:-2]
-        no = int(np.prod(o_s, dtype=int)) if o_s else 1
-        p2 = plane.reshape(no, ny * nx)
-        out_lat = np.full(no, np.nan, dtype=float)
-        out_lon = np.full(no, np.nan, dtype=float)
-        for i in range(no):
-            row = p2[i]
-            if np.all(np.isnan(row)):
-                continue
-            flat_idx = int(np.nanargmin(row) if method == "min" else np.nanargmax(row))
-            iy, ix = divmod(flat_idx, nx)
-            out_lat[i] = lat_vals[iy] if lat_vals.ndim == 1 else lat_vals[iy, ix]
-            out_lon[i] = lon_vals[ix] if lon_vals.ndim == 1 else lon_vals[iy, ix]
-        if o_s:
-            return out_lat.reshape(o_s), out_lon.reshape(o_s)
-        return np.asarray(out_lat[0]), np.asarray(out_lon[0])
+    pixel_dim = "__monet_pixel"
+    while pixel_dim in data.coords or pixel_dim in data.dims:
+        pixel_dim += "_"
+    pixels = data.stack({pixel_dim: reduce_dims}, create_index=False)
+    extreme = pixels.min(pixel_dim, skipna=True) if method == "min" else pixels.max(pixel_dim, skipna=True)
+    # Equality gives the first actual match even when the extremum is infinite.
+    index = (pixels == extreme).argmax(pixel_dim)
+    lat_vals = np.asarray(data.coords[lat_dim].values) if lat_dim in data.coords else np.arange(data.sizes[lat_dim])
+    lon_vals = np.asarray(data.coords[lon_dim].values) if lon_dim in data.coords else np.arange(nx)
+
+    def _center_coords(flat_idx, value):
+        iy, ix = np.divmod(flat_idx, nx)
+        lat = lat_vals[iy] if lat_vals.ndim == 1 else lat_vals[iy, ix]
+        lon = lon_vals[ix] if lon_vals.ndim == 1 else lon_vals[iy, ix]
+        valid = ~np.isnan(value)
+        return np.where(valid, lat, np.nan), np.where(valid, lon, np.nan)
 
     res_lat, res_lon = xr.apply_ufunc(
-        _center_coords,
-        d_sc,
-        input_core_dims=[[lat_dim, lon_dim]],
-        output_core_dims=[[], []],
-        dask="parallelized",
-        output_dtypes=[float, float],
+        _center_coords, index, extreme, output_core_dims=[[], []], dask="parallelized", output_dtypes=[float, float]
     )
     return _update_history(xr.Dataset({"lat": res_lat, "lon": res_lon}), f"find_storm_center ({method})")
 

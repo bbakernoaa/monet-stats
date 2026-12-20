@@ -49,11 +49,6 @@ __all__ = [
 
 
 def _paired_moments(obs: xr.DataArray, mod: xr.DataArray, dim) -> dict:
-    from ._engine.planner import compile_layout, execute_plan
-    from ._engine.runtime import has_rust_core
-    if has_rust_core():
-        res = execute_plan(obs, mod, metrics=("PAIRED_COUNT", "OBS", "MOD", "R", "NSE_ALPHA"), dim=dim)
-        # Direct 1-pass Pébay moments via planner
     """
     Paired population moments (n, means, variances, covariance) in two passes.
 

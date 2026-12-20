@@ -910,24 +910,30 @@ def _threshold_block_scores(obs, mod, thresholds, kind: str, block_size: int = 6
             m_raw = mod.values if isinstance(mod, xr.DataArray) else np.asarray(mod)
         o_b, m_b = np.broadcast_arrays(o_raw, m_raw)
         mask = ~np.isnan(o_b) & ~np.isnan(m_b)
-        o_vals, m_vals = o_b[mask], m_b[mask]
-        n_valid = o_vals.size
-        thr = np.asarray(thresholds)
-        hits = n_valid - np.searchsorted(np.sort(np.minimum(o_vals, m_vals)), thr, side="left")
-        obs_ge = n_valid - np.searchsorted(np.sort(o_vals), thr, side="left")
-        mod_ge = n_valid - np.searchsorted(np.sort(m_vals), thr, side="left")
-        misses = obs_ge - hits
-        false_alarms = mod_ge - hits
-        correct_negatives = n_valid - hits - misses - false_alarms
-        if isinstance(obs, xr.DataArray):
-            coords = {"threshold": thr}
-            a = xr.DataArray(hits, dims="threshold", coords=coords)
-            b = xr.DataArray(misses, dims="threshold", coords=coords)
-            c = xr.DataArray(false_alarms, dims="threshold", coords=coords)
-            d = xr.DataArray(correct_negatives, dims="threshold", coords=coords)
-        else:
-            a, b, c, d = hits, misses, false_alarms, correct_negatives
-        return helper(obs, a, b, c, d)
+        n_valid = np.count_nonzero(mask)
+        # Skip the full masked copies when the blocked path is required.
+        if n_valid <= 5_000_000:
+            o_vals, m_vals = o_b[mask], m_b[mask]
+            thr = np.asarray(thresholds)
+            min_vals = np.minimum(o_vals, m_vals)
+            min_vals.sort()
+            o_vals.sort()
+            m_vals.sort()
+            hits = n_valid - np.searchsorted(min_vals, thr, side="left")
+            obs_ge = n_valid - np.searchsorted(o_vals, thr, side="left")
+            mod_ge = n_valid - np.searchsorted(m_vals, thr, side="left")
+            misses = obs_ge - hits
+            false_alarms = mod_ge - hits
+            correct_negatives = n_valid - hits - misses - false_alarms
+            if isinstance(obs, xr.DataArray):
+                coords = {"threshold": thr}
+                a = xr.DataArray(hits, dims="threshold", coords=coords)
+                b = xr.DataArray(misses, dims="threshold", coords=coords)
+                c = xr.DataArray(false_alarms, dims="threshold", coords=coords)
+                d = xr.DataArray(correct_negatives, dims="threshold", coords=coords)
+            else:
+                a, b, c, d = hits, misses, false_alarms, correct_negatives
+            return helper(obs, a, b, c, d)
     from ._engine.runtime import has_rust_core
     if has_rust_core() and len(thresholds) > 0 and isinstance(obs, xr.DataArray):
         a, b, c, d = _contingency_table(obs, mod, minval=np.asarray(thresholds))
