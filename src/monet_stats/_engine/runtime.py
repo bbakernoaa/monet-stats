@@ -7,7 +7,6 @@ from functools import cache
 from importlib import import_module
 from typing import Any
 
-
 _ENGINE = os.environ.get("MONET_STATS_ENGINE", "python").lower()
 if _ENGINE not in {"python", "rust", "auto"}:
     raise ValueError("MONET_STATS_ENGINE must be python, rust, or auto.")

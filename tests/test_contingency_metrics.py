@@ -3,24 +3,26 @@
 import numpy as np
 import pytest
 import xarray as xr
-from .test_utils import TestDataGenerator
+
 from monet_stats.contingency_metrics import (
-    BSS_binary,
     CSI,
-    CSI_max_threshold,
     ETS,
-    ETS_max_threshold,
     FAR,
-    FAR_min_threshold,
     FBI,
     HSS,
-    HSS_max_threshold,
     POD,
-    POD_max_threshold,
     TSS,
+    BSS_binary,
+    CSI_max_threshold,
+    ETS_max_threshold,
+    FAR_min_threshold,
+    HSS_max_threshold,
+    POD_max_threshold,
     TSS_max_threshold,
     scores,
 )
+
+from .test_utils import TestDataGenerator
 
 
 class TestContingencyMetrics:
@@ -214,6 +216,7 @@ class TestContingencyMetrics:
         obs = np.array([1, 0, 1, 0])
         mod = np.array([0, 1, 0, 1])
         result = BSS_binary(obs, mod, threshold=0.5)
+
         assert result < 0, f"Opposite predictions should give negative BSS, got {result}"
 
     def test_scores_function(self):
@@ -322,7 +325,6 @@ try:
     import dask.array as da
 except ImportError:
     da = None
-
 
 
 def test_csi_max_threshold():

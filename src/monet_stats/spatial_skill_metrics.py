@@ -265,8 +265,12 @@ def VETS(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            return _update_history(execute_plan(obs, mod, metrics=("VETS",), dim=dim if dim is not None else axis)["VETS"], "Volumetric Equitable Threat Score (VETS)")
+            return _update_history(
+                execute_plan(obs, mod, metrics=("VETS",), dim=dim if dim is not None else axis)["VETS"],
+                "Volumetric Equitable Threat Score (VETS)",
+            )
         obs, mod = xr.align(obs, mod, join="inner")
 
         # Resolve reduction dimensions
@@ -339,8 +343,20 @@ def multiscale_fss(
         raise ValueError("The 'window' and 'threshold' dimensions are reserved for the result.")
     spatial_dims = [dim] if isinstance(dim, str) else list(dim)
     from ._engine.runtime import has_rust_core
+
     if has_rust_core() and len(spatial_dims) == 2 and boundary in ("valid", "periodic") and 0 < min_coverage <= 1:
-        return _update_history(_fss_2d_rust_dispatch(obs, mod, spatial_dims=spatial_dims, windows=windows, thresholds=thresholds, boundary=boundary, min_coverage=min_coverage), "Multiscale FSS")
+        return _update_history(
+            _fss_2d_rust_dispatch(
+                obs,
+                mod,
+                spatial_dims=spatial_dims,
+                windows=windows,
+                thresholds=thresholds,
+                boundary=boundary,
+                min_coverage=min_coverage,
+            ),
+            "Multiscale FSS",
+        )
     threshold = xr.DataArray(thresholds, coords={"threshold": thresholds}, dims="threshold")
     scores = [
         FSS(
@@ -407,8 +423,14 @@ def _fss_2d_rust_dispatch(
             bnd = {ax: ("periodic" if (ax == x_ax and is_periodic) else np.nan) for ax in range(o_t.ndim)}
             o_ov = da.overlap.overlap(o_t.astype(dt).data, depth=depth, boundary=bnd)
             m_ov = da.overlap.overlap(m_t.astype(dt).data, depth=depth, boundary=bnd)
-            yd_ov = da.overlap.overlap(da.ones(o_t.sizes[y_dim], chunks=o_t.chunksizes[y_dim], dtype=bool), depth={0: pad}, boundary=False)
-            xd_ov = da.overlap.overlap(da.ones(o_t.sizes[x_dim], chunks=o_t.chunksizes[x_dim], dtype=bool), depth={0: pad}, boundary=("periodic" if is_periodic else False))
+            yd_ov = da.overlap.overlap(
+                da.ones(o_t.sizes[y_dim], chunks=o_t.chunksizes[y_dim], dtype=bool), depth={0: pad}, boundary=False
+            )
+            xd_ov = da.overlap.overlap(
+                da.ones(o_t.sizes[x_dim], chunks=o_t.chunksizes[x_dim], dtype=bool),
+                depth={0: pad},
+                boundary=("periodic" if is_periodic else False),
+            )
         else:
             o_ov, m_ov = o_t.astype(dt).data, m_t.astype(dt).data
             yd_ov = da.ones(o_t.sizes[y_dim], chunks=o_t.chunksizes[y_dim], dtype=bool)
@@ -424,18 +446,34 @@ def _fss_2d_rust_dispatch(
                 np.ascontiguousarray(mb, dtype=dt).reshape(n_out, ny_p, nx_p),
                 np.ascontiguousarray(ydb, dtype=bool).reshape(-1),
                 np.ascontiguousarray(xdb, dtype=bool).reshape(-1),
-                win_arr, thr_arr, eff_cov, require_full, pad, pad, allow_rayon_in_task(True),
+                win_arr,
+                thr_arr,
+                eff_cov,
+                require_full,
+                pad,
+                pad,
+                allow_rayon_in_task(True),
             )
             return part.reshape(*nb_s, 1, 1, win_arr.size, thr_arr.size, 7)
 
         d_ind = tuple(range(n_non + 2))
         w_ax, t_ax, p_ax = n_non + 2, n_non + 3, n_non + 4
         partials = da.blockwise(
-            _fss_blk, (*d_ind, w_ax, t_ax, p_ax),
-            o_ov, d_ind, m_ov, d_ind, yd_ov, (y_ax,), xd_ov, (x_ax,),
+            _fss_blk,
+            (*d_ind, w_ax, t_ax, p_ax),
+            o_ov,
+            d_ind,
+            m_ov,
+            d_ind,
+            yd_ov,
+            (y_ax,),
+            xd_ov,
+            (x_ax,),
             adjust_chunks={y_ax: 1, x_ax: 1},
             new_axes={w_ax: win_arr.size, t_ax: thr_arr.size, p_ax: 7},
-            align_arrays=True, concatenate=True, dtype=np.float64,
+            align_arrays=True,
+            concatenate=True,
+            dtype=np.float64,
         ).sum(axis=(y_ax, x_ax))
         coords = {d: o_t.coords[d] for d in noncore if d in o_t.coords}
         tot = xr.DataArray(
@@ -453,8 +491,16 @@ def _fss_2d_rust_dispatch(
         m_3d = np.ascontiguousarray(m_t.values, dtype=dt).reshape(n_out, ny, nx)
 
         if pad > 0 and is_periodic:
-            o_pad = np.pad(np.pad(o_3d, ((0, 0), (pad, pad), (0, 0)), constant_values=np.nan), ((0, 0), (0, 0), (pad, pad)), mode="wrap")
-            m_pad = np.pad(np.pad(m_3d, ((0, 0), (pad, pad), (0, 0)), constant_values=np.nan), ((0, 0), (0, 0), (pad, pad)), mode="wrap")
+            o_pad = np.pad(
+                np.pad(o_3d, ((0, 0), (pad, pad), (0, 0)), constant_values=np.nan),
+                ((0, 0), (0, 0), (pad, pad)),
+                mode="wrap",
+            )
+            m_pad = np.pad(
+                np.pad(m_3d, ((0, 0), (pad, pad), (0, 0)), constant_values=np.nan),
+                ((0, 0), (0, 0), (pad, pad)),
+                mode="wrap",
+            )
             yd = np.concatenate([np.zeros(pad, bool), np.ones(ny, bool), np.zeros(pad, bool)])
             xd = np.ones(nx + 2 * pad, dtype=bool)
             py_sz, px_sz = pad, pad

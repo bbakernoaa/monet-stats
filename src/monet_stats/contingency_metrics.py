@@ -291,6 +291,7 @@ def FAR(
 
     Typical Use Cases
     -----------------
+
     - Evaluating the frequency of false alarms in categorical forecasts (e.g.,
       precipitation, air quality events).
     - Used in meteorology and environmental modeling to assess forecast
@@ -554,6 +555,7 @@ def BSS_binary(
         correct_negatives = n_valid - hits - misses - false_alarms
         return _bss_binary_from_counts(obs, hits, misses, false_alarms, correct_negatives)
     counts = _contingency_table(obs, mod, threshold, axis=axis)
+
     return _bss_binary_from_counts(obs, *counts)
 
 
@@ -721,11 +723,14 @@ def _contingency_table(
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine.planner import BASE_LEN, FLAG_COUNTS_ONLY, FLAG_RANGE_THRESH, FLAG_THRESHOLDS
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
         labeled_thresholds = (
             isinstance(minval, xr.DataArray)
             and minval.dims == ("threshold",)
-            and isinstance(minval.data, np.ndarray) and np.isfinite(minval.data).all()
-            and "threshold" not in obs.dims and "threshold" not in mod.dims
+            and isinstance(minval.data, np.ndarray)
+            and np.isfinite(minval.data).all()
+            and "threshold" not in obs.dims
+            and "threshold" not in mod.dims
             and maxval is None
         )
         if has_rust_core() and (
@@ -733,7 +738,11 @@ def _contingency_table(
         ):
             thr_arr = np.atleast_1d(np.asarray(minval, dtype=np.float64)).reshape(-1)
             is_vec = not np.isscalar(minval)
-            max_arr = np.atleast_1d(np.asarray(maxval, dtype=np.float64)).reshape(-1) if maxval is not None else np.empty(0, dtype=np.float64)
+            max_arr = (
+                np.atleast_1d(np.asarray(maxval, dtype=np.float64)).reshape(-1)
+                if maxval is not None
+                else np.empty(0, dtype=np.float64)
+            )
             if thr_arr.size > 0 and (max_arr.size == 0 or max_arr.size == thr_arr.size):
                 obs_a, mod_a = xr.align(obs, mod, join="inner", copy=False)
                 obs_b, mod_b = xr.broadcast(obs_a, mod_a)
@@ -756,19 +765,51 @@ def _contingency_table(
                 coords = {d: o_t.coords[d] for d in noncore if d in o_t.coords}
                 if _is_dask_backed(o_t) or _is_dask_backed(m_t):
                     import dask.array as da
+
                     o_t, m_t = _align_mixed_pair(o_t, m_t)
                     use_f32 = o_t.dtype == np.float32 and m_t.dtype == np.float32
                     dt = np.float32 if use_f32 else np.float64
                     fn = rust_core.accumulate_grouped_f32 if use_f32 else rust_core.accumulate_grouped_f64
+
                     d_ind = tuple(range(n_non + n_core))
                     c_ind = tuple(range(n_non, n_non + n_core))
+
                     def _ct_map(ob, mb):
                         nb_s = ob.shape[:n_non]
                         no = int(np.prod(nb_s, dtype=int)) if n_non else 1
                         cl = int(np.prod(ob.shape[n_non:], dtype=int)) if n_core else 1
-                        st = fn(np.ascontiguousarray(ob, dtype=dt).reshape(no, cl), np.ascontiguousarray(mb, dtype=dt).reshape(no, cl), np.empty(0, dtype=dt), False, np.array([0], dtype=np.int32), np.array([1], dtype=np.uint64), t_pass, max_arr, fl, 1, 1, allow_rayon_in_task(True))
-                        return st[:, 0, [5, *range(BASE_LEN, n_sl)]].reshape(*nb_s, *([1] * n_core), 1 + 3 * t_pass.size)
-                    part = da.blockwise(_ct_map, (*d_ind, n_non + n_core), o_t.data, d_ind, m_t.data, d_ind, adjust_chunks={ax: 1 for ax in c_ind}, new_axes={n_non + n_core: 1 + 3 * t_pass.size}, align_arrays=True, concatenate=True, dtype=np.float64, meta=np.empty(0, dtype=np.float64)).sum(axis=c_ind)
+                        st = fn(
+                            np.ascontiguousarray(ob, dtype=dt).reshape(no, cl),
+                            np.ascontiguousarray(mb, dtype=dt).reshape(no, cl),
+                            np.empty(0, dtype=dt),
+                            False,
+                            np.array([0], dtype=np.int32),
+                            np.array([1], dtype=np.uint64),
+                            t_pass,
+                            max_arr,
+                            fl,
+                            1,
+                            1,
+                            allow_rayon_in_task(True),
+                        )
+                        return st[:, 0, [5, *range(BASE_LEN, n_sl)]].reshape(
+                            *nb_s, *([1] * n_core), 1 + 3 * t_pass.size
+                        )
+
+                    part = da.blockwise(
+                        _ct_map,
+                        (*d_ind, n_non + n_core),
+                        o_t.data,
+                        d_ind,
+                        m_t.data,
+                        d_ind,
+                        adjust_chunks={ax: 1 for ax in c_ind},
+                        new_axes={n_non + n_core: 1 + 3 * t_pass.size},
+                        align_arrays=True,
+                        concatenate=True,
+                        dtype=np.float64,
+                        meta=np.empty(0, dtype=np.float64),
+                    ).sum(axis=c_ind)
                     st_da = xr.DataArray(part, dims=[*noncore, "slot"], coords=coords)
                 else:
                     nb_s = tuple(o_t.sizes[d] for d in noncore)
@@ -777,8 +818,25 @@ def _contingency_table(
                     use_f32 = o_t.dtype == np.float32 and m_t.dtype == np.float32
                     dt = np.float32 if use_f32 else np.float64
                     fn = rust_core.accumulate_grouped_f32 if use_f32 else rust_core.accumulate_grouped_f64
-                    st = fn(np.ascontiguousarray(o_t.values, dtype=dt).reshape(no, cl), np.ascontiguousarray(m_t.values, dtype=dt).reshape(no, cl), np.empty(0, dtype=dt), False, np.array([0], dtype=np.int32), np.array([1], dtype=np.uint64), t_pass, max_arr, fl, 1, 1, True)
-                    st_da = xr.DataArray(st[:, 0, [5, *range(BASE_LEN, n_sl)]].reshape(*nb_s, 1 + 3 * t_pass.size), dims=[*noncore, "slot"], coords=coords)
+                    st = fn(
+                        np.ascontiguousarray(o_t.values, dtype=dt).reshape(no, cl),
+                        np.ascontiguousarray(m_t.values, dtype=dt).reshape(no, cl),
+                        np.empty(0, dtype=dt),
+                        False,
+                        np.array([0], dtype=np.int32),
+                        np.array([1], dtype=np.uint64),
+                        t_pass,
+                        max_arr,
+                        fl,
+                        1,
+                        1,
+                        True,
+                    )
+                    st_da = xr.DataArray(
+                        st[:, 0, [5, *range(BASE_LEN, n_sl)]].reshape(*nb_s, 1 + 3 * t_pass.size),
+                        dims=[*noncore, "slot"],
+                        coords=coords,
+                    )
                 n_u = st_da.isel(slot=0, drop=True)
                 hits = st_da.isel(slot=slice(1, None, 3)).rename(slot="threshold")
                 oe = st_da.isel(slot=slice(2, None, 3)).rename(slot="threshold")
@@ -790,7 +848,11 @@ def _contingency_table(
                 oe = oe.assign_coords(threshold_coords)
                 me = me.assign_coords(threshold_coords)
                 if not is_vec:
-                    hits, oe, me = hits.isel(threshold=0, drop=True), oe.isel(threshold=0, drop=True), me.isel(threshold=0, drop=True)
+                    hits, oe, me = (
+                        hits.isel(threshold=0, drop=True),
+                        oe.isel(threshold=0, drop=True),
+                        me.isel(threshold=0, drop=True),
+                    )
                 b_m = oe - hits
                 c_fa = me - hits
                 d_cn = n_u - hits - b_m - c_fa
@@ -929,12 +991,14 @@ def _threshold_block_scores(obs, mod, thresholds, kind: str, block_size: int = 6
                 coords = {"threshold": thr}
                 a = xr.DataArray(hits, dims="threshold", coords=coords)
                 b = xr.DataArray(misses, dims="threshold", coords=coords)
+
                 c = xr.DataArray(false_alarms, dims="threshold", coords=coords)
                 d = xr.DataArray(correct_negatives, dims="threshold", coords=coords)
             else:
                 a, b, c, d = hits, misses, false_alarms, correct_negatives
             return helper(obs, a, b, c, d)
     from ._engine.runtime import has_rust_core
+
     if has_rust_core() and len(thresholds) > 0 and isinstance(obs, xr.DataArray):
         a, b, c, d = _contingency_table(obs, mod, minval=np.asarray(thresholds))
         return helper(obs, a, b, c, d)
@@ -1197,6 +1261,7 @@ def CSI_max_threshold(
     minval_range : float
         Minimum value of threshold range to test.
     maxval_range : float
+
         Maximum value of threshold range to test.
     step_size : float, optional
         Step size for testing thresholds. Default is 1.0.

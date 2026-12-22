@@ -37,6 +37,7 @@ def haversine_distance(
 
     def _haversine_numpy(l1, ln1, l2, ln2, r):
         from ._engine.runtime import has_rust_core, rust_core
+
         if has_rust_core():
             b1, b2, b3, b4 = np.broadcast_arrays(l1, ln1, l2, ln2)
             shp = b1.shape
@@ -122,6 +123,7 @@ def bearing(
 
     def _bearing_numpy(l1, ln1, l2, ln2):
         from ._engine.runtime import has_rust_core, rust_core
+
         if has_rust_core():
             b1, b2, b3, b4 = np.broadcast_arrays(l1, ln1, l2, ln2)
             shp = b1.shape
@@ -278,6 +280,7 @@ def find_storm_centers(
 
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
     from .utils_stats import _is_dask_backed
+
     # SciPy's separable filters are faster when a complete plane fits in a
     # modest task. Keep the tiled halo path for larger Dask planes.
     plane_bytes = data.sizes.get(lat_dim, 0) * data.sizes.get(lon_dim, 0) * data.dtype.itemsize
@@ -289,22 +292,35 @@ def find_storm_centers(
         pad = window_size // 2
         is_min = method == "min"
         thr_opt = None if threshold is None else float(threshold)
-        if _is_dask_backed(d_t) and pad > 0 and min(d_t.chunksizes[lat_dim]) >= pad and min(d_t.chunksizes[lon_dim]) >= pad:
+        if (
+            _is_dask_backed(d_t)
+            and pad > 0
+            and min(d_t.chunksizes[lat_dim]) >= pad
+            and min(d_t.chunksizes[lon_dim]) >= pad
+        ):
             import dask.array as da
+
             y_ax, x_ax = n_non, n_non + 1
             ov = da.overlap.overlap(
                 d_t.astype(np.float64).data,
                 depth={ax: (pad if ax in (y_ax, x_ax) else 0) for ax in range(d_t.ndim)},
                 boundary={ax: ("reflect" if ax in (y_ax, x_ax) else 0) for ax in range(d_t.ndim)},
             )
+
             def _sc_blk(blk):
                 nb_s = blk.shape[:n_non]
                 no = int(np.prod(nb_s, dtype=int)) if n_non else 1
                 res_b = rust_core.storm_centers_f64(
                     np.ascontiguousarray(blk, dtype=np.float64).reshape(no, blk.shape[y_ax], blk.shape[x_ax]),
-                    int(window_size), is_min, pad, pad, allow_rayon_in_task(True), thr_opt,
+                    int(window_size),
+                    is_min,
+                    pad,
+                    pad,
+                    allow_rayon_in_task(True),
+                    thr_opt,
                 )
                 return res_b.reshape(*nb_s, blk.shape[y_ax] - 2 * pad, blk.shape[x_ax] - 2 * pad)
+
             out_chunks = tuple(d_t.chunksizes[d] for d in d_t.dims)
             res_da = ov.map_blocks(_sc_blk, dtype=bool, chunks=out_chunks)
             res = xr.DataArray(res_da, dims=d_t.dims, coords=d_t.coords, attrs=data.attrs).transpose(*data.dims)
@@ -313,10 +329,14 @@ def find_storm_centers(
     data = ensure_single_chunk(data, [lat_dim, lon_dim])
 
     if (
-        use_rust and isinstance(data.data, np.ndarray) and window_size >= 31
-        and data.dtype.kind == "f" and data.dtype.itemsize <= 8
+        use_rust
+        and isinstance(data.data, np.ndarray)
+        and window_size >= 31
+        and data.dtype.kind == "f"
+        and data.dtype.itemsize <= 8
         and (threshold is None or np.isfinite(threshold))
     ):
+
         def _whole_plane_centers(block):
             # Keep SciPy's established behavior for NaNs in the whole-plane path.
             if np.isnan(block).any():
@@ -329,13 +349,23 @@ def find_storm_centers(
                 return np.zeros(block.shape, dtype=bool)
             batch = np.ascontiguousarray(block, dtype=np.float64).reshape(-1, ny, nx)
             return rust_core.storm_centers_f64(
-                batch, window_size, method == "min", 0, 0, True, threshold,
+                batch,
+                window_size,
+                method == "min",
+                0,
+                0,
+                True,
+                threshold,
             ).reshape(block.shape)
 
         result = xr.apply_ufunc(
-            _whole_plane_centers, data, input_core_dims=[[lat_dim, lon_dim]],
-            output_core_dims=[[lat_dim, lon_dim]], dask="parallelized",
-            output_dtypes=[bool], keep_attrs=True,
+            _whole_plane_centers,
+            data,
+            input_core_dims=[[lat_dim, lon_dim]],
+            output_core_dims=[[lat_dim, lon_dim]],
+            dask="parallelized",
+            output_dtypes=[bool],
+            keep_attrs=True,
         )
         return _update_history(result, f"find_storm_centers ({method})")
 

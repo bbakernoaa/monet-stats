@@ -210,11 +210,14 @@ def _map_group_mean(obsbar: xr.DataArray, group: xr.DataArray) -> xr.DataArray:
     index = xr.DataArray(obsbar[obsbar.dims[0]].values).to_index()
     positions = index.get_indexer(xr.DataArray(labels.reshape(-1)).to_index())
     values = np.asarray(obsbar.values).reshape(-1)
+
     mapped = np.where(positions >= 0, values[np.clip(positions, 0, None)], np.nan)
     return xr.DataArray(mapped.reshape(labels.shape), dims=group.dims, coords=group.coords)
 
 
-def _second_pass_terms(data: xr.Dataset, group: Any, obs: str, mod: str, weights: str | None, obsbar: xr.DataArray) -> xr.Dataset:
+def _second_pass_terms(
+    data: xr.Dataset, group: Any, obs: str, mod: str, weights: str | None, obsbar: xr.DataArray
+) -> xr.Dataset:
     """Second grouped pass for terms needing the group mean of observations.
 
     ``ioa_m`` and ``nse`` both average squared deviations from the observed
@@ -492,10 +495,7 @@ def build_composite_label(*parts: Any) -> xr.DataArray:
     # .values never submits a nested distributed graph from inside a worker
     # (scheduler wedge, MDT job 224507389).
     arrays = [
-        arr.compute(scheduler="threads")
-        if getattr(arr.data, "chunks", None) is not None
-        else arr
-        for arr in arrays
+        arr.compute(scheduler="threads") if getattr(arr.data, "chunks", None) is not None else arr for arr in arrays
     ]
     broadcast = xr.broadcast(*arrays)
     joined = np.char.add(np.asarray(broadcast[0].values).astype(str), "")

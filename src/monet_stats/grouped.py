@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 from math import prod
-from typing import Any, Iterable, Mapping, Sequence, cast
+from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 import xarray as xr
 
 from ._engine import execute_plan, has_rust_core
-from ._verification_legacy import _CATEGORICAL, _build_scorecard
 from ._grouped_legacy import (
     COMPOSITE_SEPARATOR,
     build_composite_label,
@@ -18,17 +17,33 @@ from ._grouped_legacy import (
     format_lead_day_label,
     split_composite_label,
 )
+from ._verification_legacy import _CATEGORICAL, _build_scorecard
 
 logger = logging.getLogger(__name__)
 
 FIRST_PASS_METRICS = (
-    "rmse", "mb", "mae", "r2", "corr", "n", "nse", "msess",
-    "crmse", "kge", "ccc", "nmse", "nmb", "nme", "mnb", "mne", "fac2", "mg", "vg",
+    "rmse",
+    "mb",
+    "mae",
+    "r2",
+    "corr",
+    "n",
+    "nse",
+    "msess",
+    "crmse",
+    "kge",
+    "ccc",
+    "nmse",
+    "nmb",
+    "nme",
+    "mnb",
+    "mne",
+    "fac2",
+    "mg",
+    "vg",
 )
 _CATEGORICAL_GROUP_METRICS = frozenset({"pod", "far", "csi", "ets", "hss", "tss", "fbi", "bss_binary", "eds"})
-DERIVABLE_METRICS = frozenset(
-    {*FIRST_PASS_METRICS, "bias", "mbiass", "r", "ioa_m", *_CATEGORICAL_GROUP_METRICS}
-)
+DERIVABLE_METRICS = frozenset({*FIRST_PASS_METRICS, "bias", "mbiass", "r", "ioa_m", *_CATEGORICAL_GROUP_METRICS})
 
 _ALIASES = {
     "bias": "mb",
@@ -105,7 +120,9 @@ def _factorize_multi_keys(keys_map: Mapping[str, Any]) -> tuple[xr.DataArray, di
 
     if any(r == 0 for r in radices):
         first = per_key_codes[0]
-        return xr.DataArray(np.full(first.shape, -1, dtype=np.int32), dims=first.dims, coords=first.coords), coord_labels
+        return xr.DataArray(
+            np.full(first.shape, -1, dtype=np.int32), dims=first.dims, coords=first.coords
+        ), coord_labels
 
     if prod(radices) > np.iinfo(np.int32).max:
         raise ValueError("The group key product exceeds the supported group code range.")
@@ -121,8 +138,19 @@ def _factorize_multi_keys(keys_map: Mapping[str, Any]) -> tuple[xr.DataArray, di
 
 
 def _reference_grouped_plan(
-    obs, mod, *, metrics, dim, weights, thresholds, group_codes, n_groups,
-    region_bitmask, n_regions, weight_contingency, weight_ioa,
+    obs,
+    mod,
+    *,
+    metrics,
+    dim,
+    weights,
+    thresholds,
+    group_codes,
+    n_groups,
+    region_bitmask,
+    n_regions,
+    weight_contingency,
+    weight_ioa,
 ):
     """Compute labeled groups lazily with existing Python metrics."""
     from . import efficiency_metrics
@@ -138,13 +166,18 @@ def _reference_grouped_plan(
                 mask = mask & ((region_bitmask & np.uint64(1 << region)) != 0)
             o, m = obs.where(mask), mod.where(mask)
             scores, _, _, _ = _build_scorecard(
-                o, m, axis=dim, weights=weights, join="inner", threshold=None,
+                o,
+                m,
+                axis=dim,
+                weights=weights,
+                join="inner",
+                threshold=None,
                 metrics=[names[k] for k in metrics if k not in _CATEGORICAL_GROUP_METRICS and k not in special],
                 defaults=(),
             )
             if "ioa_m" in metrics:
                 valid = np.isfinite(o) & np.isfinite(m)
-                w = (weights.where(valid, 0).fillna(0) if weights is not None and weight_ioa else valid)
+                w = weights.where(valid, 0).fillna(0) if weights is not None and weight_ioa else valid
                 total_weight = w.sum(dim)
                 center = (o * w).sum(dim) / total_weight.where(total_weight > 0)
                 denominator = ((abs(m - center) + abs(o - center)) ** 2 * w).sum(dim)
@@ -157,9 +190,15 @@ def _reference_grouped_plan(
                 counts = []
                 for threshold in thresholds:
                     oe, me = o >= threshold, m >= threshold
-                    values = [(w * (valid & case)).sum(dim) for case in (
-                        oe & me, oe & ~me, ~oe & me, ~oe & ~me,
-                    )]
+                    values = [
+                        (w * (valid & case)).sum(dim)
+                        for case in (
+                            oe & me,
+                            oe & ~me,
+                            ~oe & me,
+                            ~oe & ~me,
+                        )
+                    ]
                     a, b, c, d = values
                     row = {name: fn(o, *values) for name, fn in _CATEGORICAL.items()}
                     total = a + b + c + d
@@ -224,10 +263,18 @@ def grouped_metrics_dataset(
                     data=np.where(codes_da.values >= 0, np.searchsorted(keys, codes_da.values), -1).astype(np.int32)
                 )
         raw = run_plan(
-            data[obs], data[mod], metrics=engine_names, dim=list(data[obs].dims),
-            weights=w_da, thresholds=list(thresholds), weight_contingency=True, weight_ioa=True,
-            group_codes=codes_da, n_groups=n_groups if observed is None else len(observed),
-            region_bitmask=region_bitmask, n_regions=n_regions,
+            data[obs],
+            data[mod],
+            metrics=engine_names,
+            dim=list(data[obs].dims),
+            weights=w_da,
+            thresholds=list(thresholds),
+            weight_contingency=True,
+            weight_ioa=True,
+            group_codes=codes_da,
+            n_groups=n_groups if observed is None else len(observed),
+            region_bitmask=region_bitmask,
+            n_regions=n_regions,
         )
         coords = {
             k: (k, np.asarray(v, dtype=object if any(isinstance(x, str) for x in v) else None))
@@ -244,7 +291,8 @@ def grouped_metrics_dataset(
             if observed is not None:
                 positions = (observed.astype(np.intp)[:, None] * n_regions + np.arange(n_regions)).ravel()
                 var = var.assign_coords(_bucket=positions).reindex(
-                    _bucket=np.arange(n_groups * n_regions), fill_value=0 if eng_m == "nop" else np.nan,
+                    _bucket=np.arange(n_groups * n_regions),
+                    fill_value=0 if eng_m == "nop" else np.nan,
                 )
             extra_dims = [d for d in var.dims if d != "_bucket"]
             extra_shape = [var.sizes[d] for d in extra_dims]
@@ -259,16 +307,27 @@ def grouped_metrics_dataset(
     if not labels:
         return xr.Dataset()
     raw = run_plan(
-        data[obs], data[mod], metrics=engine_names, dim=list(data[obs].dims),
-        weights=w_da, thresholds=list(thresholds), weight_contingency=True, weight_ioa=True,
-        group_codes=codes_da, n_groups=len(labels), region_bitmask=region_bitmask, n_regions=n_regions,
+        data[obs],
+        data[mod],
+        metrics=engine_names,
+        dim=list(data[obs].dims),
+        weights=w_da,
+        thresholds=list(thresholds),
+        weight_contingency=True,
+        weight_ioa=True,
+        group_codes=codes_da,
+        n_groups=len(labels),
+        region_bitmask=region_bitmask,
+        n_regions=n_regions,
     )
     g_coord = np.asarray(labels, dtype=object if isinstance(labels[0], str) else None)
     if region_names is None:
-        return xr.Dataset({
-            orig_m: raw[eng_m].rename(_bucket="group").assign_coords(group=g_coord)
-            for orig_m, eng_m in zip(wanted, engine_names, strict=True)
-        })
+        return xr.Dataset(
+            {
+                orig_m: raw[eng_m].rename(_bucket="group").assign_coords(group=g_coord)
+                for orig_m, eng_m in zip(wanted, engine_names, strict=True)
+            }
+        )
 
     coords = {
         "group": ("group", g_coord),
@@ -300,10 +359,7 @@ def compute_grouped_metrics(
     if not ds.data_vars:
         return {}
     labels = [str(v) for v in ds["group"].values]
-    return {
-        m: {lbl: ds[m].isel(group=i, drop=True) for i, lbl in enumerate(labels)}
-        for m in ds.data_vars
-    }
+    return {m: {lbl: ds[m].isel(group=i, drop=True) for i, lbl in enumerate(labels)} for m in ds.data_vars}
 
 
 def split_group_dataset(

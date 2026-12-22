@@ -120,9 +120,10 @@ def STDO(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('STDO',), dim=axis)['STDO']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'STDO')
+            _r = execute_plan(obs, mod, metrics=("STDO",), dim=axis)["STDO"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "STDO")
         obs, mod = _finite_pairs(obs, mod)
         errors = obs - mod
         dim = _resolve_axis_to_dim(obs, axis)
@@ -173,9 +174,10 @@ def STDP(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('STDP',), dim=axis)['STDP']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'STDP')
+            _r = execute_plan(obs, mod, metrics=("STDP",), dim=axis)["STDP"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "STDP")
         obs, mod = _finite_pairs(obs, mod)
         errors = mod - obs
         dim = _resolve_axis_to_dim(obs, axis)
@@ -223,9 +225,10 @@ def MNB(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MNB',), dim=axis)['MNB']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MNB')
+            _r = execute_plan(obs, mod, metrics=("MNB",), dim=axis)["MNB"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MNB")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = ((mod - obs) / obs).mean(dim=dim, keep_attrs=True) * 100.0
@@ -271,9 +274,10 @@ def MNE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MNE',), dim=axis)['MNE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MNE')
+            _r = execute_plan(obs, mod, metrics=("MNE",), dim=axis)["MNE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MNE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = (abs(mod - obs) / obs).mean(dim=dim, keep_attrs=True) * 100.0
@@ -297,6 +301,7 @@ def MdnNB(
     Typical Use Cases
     -----------------
     - Assessing the central tendency of model bias relative to observations,
+
       less sensitive to outliers than mean.
     - Useful for robust model evaluation in the presence of skewed or non-normal
       error distributions.
@@ -503,9 +508,10 @@ def NOP(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NOP',), dim=axis)['NOP']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NOP')
+            _r = execute_plan(obs, mod, metrics=("NOP",), dim=axis)["NOP"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NOP")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         # To get pairs where BOTH are not NaN:
@@ -535,6 +541,7 @@ def NP(
     ----------
     obs : numpy.ndarray or xarray.DataArray, optional
         Observed values (not used for NP but included for signature matching).
+
     mod : numpy.ndarray or xarray.DataArray
         Model predicted values.
     axis : int, str, or iterable of such, optional
@@ -596,9 +603,10 @@ def MO(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MO',), dim=axis)['MO']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MO')
+            _r = execute_plan(obs, mod, metrics=("MO",), dim=axis)["MO"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MO")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = (mod - obs).mean(dim=dim, keep_attrs=True)
@@ -773,9 +781,11 @@ def RM(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('RM',), dim=axis)['RM']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'RM')
+            _r = execute_plan(obs, mod, metrics=("RM",), dim=axis)["RM"]
+
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "RM")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         result = np.sqrt(((obs - mod) ** 2).mean(dim=dim, keep_attrs=True))
@@ -835,7 +845,7 @@ def _use_compact_error_reduction(obs, mod, dim, weights):
     if not any(_is_dask_backed(field) for field in (obs, mod, weights)):
         return isinstance(obs.data, np.ndarray) and isinstance(mod.data, np.ndarray)
     dims = (dim,) if isinstance(dim, str) else tuple(dim)
-    return bool(dims) and obs.dims == mod.dims and obs.dims[-len(dims):] == dims
+    return bool(dims) and obs.dims == mod.dims and obs.dims[-len(dims) :] == dims
 
 
 def MB(
@@ -883,9 +893,12 @@ def MB(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         dim = _resolve_axis_to_dim(obs, axis)
         if has_rust_core() and _use_compact_error_reduction(obs, mod, dim, weights):
-            out = execute_plan(obs, mod, metrics=("MB",), dim=None if axis is None else dim, weights=weights, standalone_error="MB")["MB"]
+            out = execute_plan(
+                obs, mod, metrics=("MB",), dim=None if axis is None else dim, weights=weights, standalone_error="MB"
+            )["MB"]
             return _update_history(out.assign_attrs(obs.attrs), "MB" if weights is None else "Weighted MB")
         obs, mod = _finite_pairs(obs, mod)
         diff = mod - obs
@@ -969,9 +982,10 @@ def WDMB(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('WDMB',), dim=axis)['WDMB']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'WDMB')
+            _r = execute_plan(obs, mod, metrics=("WDMB",), dim=axis)["WDMB"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "WDMB")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         result = circlebias(mod - obs).mean(dim=dim, keep_attrs=True)
@@ -998,6 +1012,7 @@ def WDMdnB(
     ----------
     obs : numpy.ndarray or xarray.DataArray
         Observed wind direction values (degrees).
+
     mod : numpy.ndarray or xarray.DataArray
         Model predicted wind direction values (degrees).
     axis : int, str, or iterable of such, optional
@@ -1062,11 +1077,16 @@ def MSE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         dim = _resolve_axis_to_dim(obs, axis)
         if has_rust_core() and _use_compact_error_reduction(obs, mod, dim, weights):
             out = execute_plan(
-                obs, mod, metrics=("MSE",), dim=None if axis is None else dim,
-                weights=weights, standalone_error="MSE",
+                obs,
+                mod,
+                metrics=("MSE",),
+                dim=None if axis is None else dim,
+                weights=weights,
+                standalone_error="MSE",
             )["MSE"]
             return _update_history(out.assign_attrs(obs.attrs), "MSE" if weights is None else "Weighted MSE")
         obs, mod = _finite_pairs(obs, mod)
@@ -1134,11 +1154,16 @@ def MAE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         dim = _resolve_axis_to_dim(obs, axis)
         if has_rust_core() and _use_compact_error_reduction(obs, mod, dim, weights):
             out = execute_plan(
-                obs, mod, metrics=("MAE",), dim=None if axis is None else dim,
-                weights=weights, standalone_error="MAE",
+                obs,
+                mod,
+                metrics=("MAE",),
+                dim=None if axis is None else dim,
+                weights=weights,
+                standalone_error="MAE",
             )["MAE"]
             return _update_history(out.assign_attrs(obs.attrs), "MAE" if weights is None else "Weighted MAE")
         obs, mod = _finite_pairs(obs, mod)
@@ -1232,6 +1257,7 @@ def CRMSE(
     Parameters
     ----------
     obs : numpy.ndarray or xarray.DataArray
+
         Observed values.
     mod : numpy.ndarray or xarray.DataArray
         Model or predicted values.
@@ -1255,9 +1281,10 @@ def CRMSE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('CRMSE',), dim=axis)['CRMSE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'CRMSE')
+            _r = execute_plan(obs, mod, metrics=("CRMSE",), dim=axis)["CRMSE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "CRMSE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         o_ = obs - obs.mean(dim=dim)
@@ -1315,9 +1342,10 @@ def MAPE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MAPE',), dim=axis)['MAPE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MAPE')
+            _r = execute_plan(obs, mod, metrics=("MAPE",), dim=axis)["MAPE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MAPE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = (100 * abs(mod - obs) / abs(obs)).mean(dim=dim, keep_attrs=True)
@@ -1373,9 +1401,10 @@ def sMAPE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('SMAPE',), dim=axis)['SMAPE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'sMAPE')
+            _r = execute_plan(obs, mod, metrics=("SMAPE",), dim=axis)["SMAPE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "sMAPE")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         result = (200 * abs(mod - obs) / (abs(mod) + abs(obs))).mean(dim=dim, keep_attrs=True)
@@ -1433,9 +1462,10 @@ def NRMSE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NRMSE',), dim=axis)['NRMSE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NRMSE')
+            _r = execute_plan(obs, mod, metrics=("NRMSE",), dim=axis)["NRMSE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NRMSE")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         rmse = ((mod - obs) ** 2).mean(dim=dim, keep_attrs=True) ** 0.5
@@ -1466,6 +1496,7 @@ def MASE(
 
     Typical Use Cases
     -----------------
+
     - Quantifying model error relative to the error of a simple baseline model
       (e.g., naive forecast).
     - Used in time series forecasting and model evaluation.
@@ -1626,9 +1657,10 @@ def RMSPE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('RMSPE',), dim=axis)['RMSPE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'RMSPE')
+            _r = execute_plan(obs, mod, metrics=("RMSPE",), dim=axis)["RMSPE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "RMSPE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = 100 * (((mod - obs) / obs) ** 2).mean(dim=dim, keep_attrs=True) ** 0.5
@@ -1687,9 +1719,10 @@ def NSC(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NSC',), dim=axis)['NSC']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NSC')
+            _r = execute_plan(obs, mod, metrics=("NSC",), dim=axis)["NSC"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NSC")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         obs_mean = obs.mean(dim=dim)
@@ -1698,6 +1731,7 @@ def NSC(
         result = 1.0 - (numerator / denominator)
         result = xr.where((numerator == 0) & (denominator == 0), 1.0, result)
         result = xr.where((numerator != 0) & (denominator == 0), -np.inf, result)
+
         return _update_history(result, "NSC")
     else:
         o_, m_ = _nanmask_inputs(obs, mod)
@@ -1762,9 +1796,10 @@ def NSE_alpha(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NSE_ALPHA',), dim=axis)['NSE_ALPHA']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NSE_alpha')
+            _r = execute_plan(obs, mod, metrics=("NSE_ALPHA",), dim=axis)["NSE_ALPHA"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NSE_alpha")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = mod.std(dim=dim) / obs.std(dim=dim)
@@ -1821,9 +1856,10 @@ def NSE_beta(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NSE_BETA',), dim=axis)['NSE_BETA']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NSE_beta')
+            _r = execute_plan(obs, mod, metrics=("NSE_BETA",), dim=axis)["NSE_BETA"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NSE_beta")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         result = mod.mean(dim=dim) / obs.mean(dim=dim)
@@ -1887,9 +1923,12 @@ def RMSE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         dim = _resolve_axis_to_dim(obs, axis)
         if has_rust_core() and _use_compact_error_reduction(obs, mod, dim, weights):
-            out = execute_plan(obs, mod, metrics=("RMSE",), dim=None if axis is None else dim, weights=weights, standalone_error="RMSE")["RMSE"]
+            out = execute_plan(
+                obs, mod, metrics=("RMSE",), dim=None if axis is None else dim, weights=weights, standalone_error="RMSE"
+            )["RMSE"]
             return _update_history(out.assign_attrs(obs.attrs), "RMSE" if weights is None else "Weighted RMSE")
         obs, mod = _finite_pairs(obs, mod)
         diff_sq = (mod - obs) ** 2
@@ -1939,6 +1978,7 @@ def IOA(
     mod : numpy.ndarray or xarray.DataArray
         Model or predicted values.
     axis : int, str, or iterable of such, optional
+
         Axis or dimension along which to compute IOA.
 
     Returns
@@ -1958,9 +1998,10 @@ def IOA(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('IOA',), dim=axis)['IOA']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'IOA')
+            _r = execute_plan(obs, mod, metrics=("IOA",), dim=axis)["IOA"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "IOA")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         if _is_dask_backed(obs) and _is_dask_backed(mod):
@@ -2038,9 +2079,10 @@ def MAPE_mod(
 
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MAPE_MOD',), dim=axis)['MAPE_MOD']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MAPE_mod')
+            _r = execute_plan(obs, mod, metrics=("MAPE_MOD",), dim=axis)["MAPE_MOD"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MAPE_mod")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         # Add epsilon to avoid division by zero
@@ -2145,9 +2187,10 @@ def RMSE_norm(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('RMSE_NORM',), dim=axis)['RMSE_NORM']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'RMSE_norm')
+            _r = execute_plan(obs, mod, metrics=("RMSE_NORM",), dim=axis)["RMSE_NORM"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "RMSE_norm")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         rmse = ((mod - obs) ** 2).mean(dim=dim, keep_attrs=True) ** 0.5
@@ -2155,6 +2198,7 @@ def RMSE_norm(
         obs_max = obs.max(dim=dim)
         obs_range = obs_max - obs_min
         # Avoid division by zero
+
         result = xr.where(obs_range == 0, rmse, rmse / obs_range)
         return _update_history(result, "RMSE_norm")
     else:
@@ -2200,9 +2244,10 @@ def MAE_norm(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('MAE_NORM',), dim=axis)['MAE_NORM']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'MAE_norm')
+            _r = execute_plan(obs, mod, metrics=("MAE_NORM",), dim=axis)["MAE_NORM"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "MAE_norm")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         mae = abs(mod - obs).mean(dim=dim, keep_attrs=True)
@@ -2255,9 +2300,10 @@ def bias_fraction(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('BIAS_FRACTION',), dim=axis)['BIAS_FRACTION']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'bias_fraction')
+            _r = execute_plan(obs, mod, metrics=("BIAS_FRACTION",), dim=axis)["BIAS_FRACTION"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "bias_fraction")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         bias = (mod - obs).mean(dim=dim)
@@ -2321,9 +2367,10 @@ def NMSE(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('NMSE',), dim=axis)['NMSE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'NMSE')
+            _r = execute_plan(obs, mod, metrics=("NMSE",), dim=axis)["NMSE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "NMSE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         mse = ((mod - obs) ** 2).mean(dim=dim, keep_attrs=True)
@@ -2393,9 +2440,10 @@ def LOG_ERROR(
 
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('LOG_ERROR',), dim=axis)['LOG_ERROR']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'LOG_ERROR')
+            _r = execute_plan(obs, mod, metrics=("LOG_ERROR",), dim=axis)["LOG_ERROR"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "LOG_ERROR")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         # Use abs to handle potential negative values, then add epsilon
@@ -2593,9 +2641,12 @@ def VOLUMETRIC_ERROR(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('VOLUMETRIC_ERROR',), dim=axis)['VOLUMETRIC_ERROR']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'VOLUMETRIC_ERROR')
+            _r = execute_plan(obs, mod, metrics=("VOLUMETRIC_ERROR",), dim=axis)["VOLUMETRIC_ERROR"]
+            return _update_history(
+                _r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "VOLUMETRIC_ERROR"
+            )
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         obs_sum = obs.sum(dim=dim)
@@ -2622,6 +2673,7 @@ def CORR_INDEX(
     Correlation Index (CORR_INDEX).
 
     Typical Use Cases
+
     -----------------
     - Measuring the linear relationship between observed and modeled values.
     - Used as a component in model evaluation.
@@ -2653,9 +2705,10 @@ def CORR_INDEX(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('CORR_INDEX',), dim=axis)['CORR_INDEX']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'CORR_INDEX')
+            _r = execute_plan(obs, mod, metrics=("CORR_INDEX",), dim=axis)["CORR_INDEX"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "CORR_INDEX")
         obs, mod = xr.align(obs, mod, join="inner")
         dim = _resolve_axis_to_dim(obs, axis)
         # Using xarray's built-in correlation function
@@ -2729,9 +2782,10 @@ def FAC2(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('FAC2',), dim=axis)['FAC2']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'FAC2')
+            _r = execute_plan(obs, mod, metrics=("FAC2",), dim=axis)["FAC2"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "FAC2")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         mask = obs.notnull() & mod.notnull()
@@ -2799,9 +2853,10 @@ def RMSLE(
     epsilon = 1e-10
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            _r = execute_plan(obs, mod, metrics=('RMSLE',), dim=axis)['RMSLE']
-            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, 'RMSLE')
+            _r = execute_plan(obs, mod, metrics=("RMSLE",), dim=axis)["RMSLE"]
+            return _update_history(_r.assign_attrs(obs.attrs) if isinstance(obs, xr.DataArray) else _r, "RMSLE")
         obs, mod = _finite_pairs(obs, mod)
         dim = _resolve_axis_to_dim(obs, axis)
         log_obs = np.log1p(xr.where(obs < 0, 0, obs) + epsilon)

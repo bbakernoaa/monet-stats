@@ -3,25 +3,26 @@
 import numpy as np
 import pytest
 import xarray as xr
-from .test_utils import TestDataGenerator
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
+
 from monet_stats.correlation_metrics import (
     AC,
     CCC,
     E1,
-    E1_prime,
     IOA,
-    IOA_m,
-    IOA_prime,
     KGE,
     R2,
     RMSE,
-    RMSEs,
-    RMSEu,
     WDAC,
     WDIOA,
-    WDIOA_m,
     WDRMSE,
+    E1_prime,
+    IOA_m,
+    IOA_prime,
+    RMSEs,
+    RMSEu,
+    WDIOA_m,
     d1,
     kendalltau,
     matchedcompressed,
@@ -30,6 +31,8 @@ from monet_stats.correlation_metrics import (
     taylor_skill,
 )
 from monet_stats.utils_stats import matchmasks
+
+from .test_utils import TestDataGenerator
 
 
 class TestCorrelationMetrics:
@@ -222,6 +225,7 @@ class TestCorrelationMetrics:
     def test_ac_autocorrelation(self):
         """Test autocorrelation function."""
         # Autocorrelation of perfect data with itself should be 1
+
         result = AC(self.obs_perfect, self.mod_perfect)
         assert abs(result - 1.0) < 1e-10, f"Perfect autocorrelation should be 1.0, got {result}"
 
@@ -410,6 +414,7 @@ class TestCorrelationMetrics:
         result_ioa = IOA_prime(large_obs, large_mod)
         end_time = time.time()
         assert end_time - start_time < 0.5, "IOA_prime should complete quickly"
+
         assert isinstance(result_ioa, (float, np.floating)), "Should return a float"
 
     @given(
@@ -625,6 +630,7 @@ def test_climatology_relative_ac_uses_weights_and_shared_support():
 
 # Correlation metrics additional
 
+
 class TestCorrelationMetricsAdditional:
     """Additional test suite for correlation metrics to improve coverage."""
 
@@ -662,6 +668,7 @@ class TestCorrelationMetricsAdditional:
         # Test with perfect correlation
         obs = np.array([1.0, 2.0, 3.0, 4.0])
         mod = np.array([1.0, 2.0, 3.0, 4.0])
+
         result = R2(obs, mod)
         assert np.isclose(result, 1.0, atol=1e-10)
 
@@ -825,6 +832,7 @@ class TestCorrelationMetricsAdditional:
 
 
 # Aero correlation optimized
+
 
 @pytest.fixture
 def sample_data():

@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 import xarray as xr
-from hypothesis import assume, given, strategies as st
+from hypothesis import assume, given
+from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
+
 from monet_stats.spatial_ensemble_metrics import (
     BSS,
     CRPS,
@@ -17,8 +19,6 @@ from monet_stats.spatial_ensemble_metrics import (
     spread_error,
 )
 from monet_stats.spatial_skill_metrics import FSS
-
-
 
 
 class TestSpatialEnsembleMetrics:
@@ -219,6 +219,7 @@ class TestSpatialEnsembleMetrics:
 
         assert isinstance(S, (float, np.floating)), f"S should be float, got {type(S)}"
         assert isinstance(A, (float, np.floating)), f"A should be float, got {type(A)}"
+
         assert isinstance(L, (float, np.floating)), f"L should be float, got {type(L)}"
 
         # Test perfect agreement
@@ -575,8 +576,6 @@ class TestSpatialEnsembleMetricsEdgeCases:
         assert isinstance(fss_result, (float, np.floating))
 
 
-
-
 def test_bss_scores_raw_probabilities_on_common_reference_support():
     obs = xr.DataArray([0.0, 1.0, 1.0], dims="sample")
     prob = xr.DataArray([0.4, 0.6, 0.2], dims="sample")
@@ -594,6 +593,7 @@ def test_member_chunks_and_missing_cases_in_rank_histogram():
 
 
 # Spatial ensemble vectorized
+
 
 def test_eds_vectorized():
     # Create synthetic data with a time dimension
@@ -643,6 +643,7 @@ def test_spread_error_vectorized():
     m_spread_t, m_error_t = spread_error(ens, obs, axis="ens", dim="space")
     assert "time" in m_spread_t.dims
     assert m_spread_t.shape == (10,)
+
     assert "time" in m_error_t.dims
     assert m_error_t.shape == (10,)
 
@@ -682,6 +683,7 @@ def test_numpy_paths():
 
 
 # Spatial ensemble
+
 
 def test_sal_numpy_basic():
     # Simple case: identical fields
@@ -787,6 +789,7 @@ def test_sal_no_objects():
 
 # Crps accuracy
 
+
 def test_crps_numpy_benchmarks():
     """Verify CRPS against manual analytical benchmarks."""
     # Case 1: ens=[1, 2, 3], obs=2 -> CRPS=2/9
@@ -887,6 +890,7 @@ def test_chunked_member_axis_ensemble_accessor_scores():
 
 # Reliability
 
+
 def test_reliability_numpy():
     obs = np.array([0, 1, 0, 1, 0])
     mod_prob = np.array([0.1, 0.9, 0.2, 0.8, 0.3])
@@ -914,10 +918,9 @@ def test_reliability_xarray():
     assert np.isclose(res_all["observed_freq"].isel(bin=1), 1.0)
 
 
-
-
 def test_probability_scores_exclude_missing_observations():
     obs = xr.DataArray([0.0, 1.0, np.nan], dims="sample")
+
     mod = xr.DataArray([0.4, 0.6, 0.2], dims="sample")
     result = reliability_diagram(obs, mod, n_bins=2)
     np.testing.assert_array_equal(result.bin_counts, [1, 1])
@@ -944,7 +947,6 @@ try:
     HAS_DASK = True
 except ImportError:
     HAS_DASK = False
-
 
 
 def test_eds_numpy():

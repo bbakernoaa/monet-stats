@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 import xarray as xr
-from hypothesis import assume, given, strategies as st
+from hypothesis import assume, given
+from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
-from monet_stats import BS, FAC2, MG, RMSLE, VG, stats
-from monet_stats.efficiency_metrics import MAE, MAPE, MASE, MSE, NSE, NSElog, NSEm, PC, mNSE, rNSE
 from xarray.testing import assert_allclose
 
-
+from monet_stats import BS, FAC2, MG, RMSLE, VG, stats
+from monet_stats.efficiency_metrics import MAE, MAPE, MASE, MSE, NSE, PC, NSElog, NSEm, mNSE, rNSE
 
 
 class TestEfficiencyMetrics:
@@ -491,8 +491,6 @@ class TestEfficiencyMetricsEdgeCases:
         assert isinstance(mse_result, (float, np.floating))
 
 
-
-
 def test_mse_skill_uses_one_weighted_reference_sample():
     from monet_stats.efficiency_metrics import mse_skill_score
 
@@ -506,8 +504,6 @@ def test_mse_skill_uses_one_weighted_reference_sample():
 # Efficiency metrics additional
 
 #!/usr/bin/env python3
-
-
 
 
 class TestNSEMetrics:
@@ -658,6 +654,7 @@ class TestScaledErrorMetrics:
 
 # Aero efficiency
 
+
 def test_nse_mixed_types():
     """Test NSE handles mixed DataArray and ndarray inputs lazily."""
     obs_data = np.array([1.0, 2.0, 3.0, 4.0])
@@ -685,6 +682,7 @@ def test_nse_weighted():
     weights = xr.DataArray([1.0, 2.0, 1.0], dims="x")
 
     # Manual calculation
+
     # obs_mean_w = (1*1 + 2*2 + 3*1) / 4 = 8/4 = 2.0
     # numerator_w = (0.2^2 * 1) + (-0.2^2 * 2) + (0.2^2 * 1) = 0.04 + 0.08 + 0.04 = 0.16
     # denominator_w = (1-2)^2 * 1 + (2-2)^2 * 2 + (3-2)^2 * 1 = 1 + 0 + 1 = 2.0
@@ -781,6 +779,7 @@ def test_pc_vectorized():
 
 
 # New ess metrics
+
 
 def import_pytest():
     return pytest

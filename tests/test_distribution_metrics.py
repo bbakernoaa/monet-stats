@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 import xarray as xr
+
 from monet_stats.distribution_metrics import (
     EnergyDistance,
     JensenShannonDivergence,
@@ -55,6 +56,7 @@ def test_kl_numpy():
 
 
 # Distribution metrics expanded
+
 
 def test_js_divergence_numpy():
     obs = np.random.normal(0, 1, 1000)
@@ -160,8 +162,6 @@ def test_multi_dim_numpy():
     assert sinkhorn.shape == (2,)
 
 
-
-
 def test_quantile_bias_uses_a_matched_sample():
     from monet_stats.distribution_metrics import quantile_bias
 
@@ -173,6 +173,7 @@ def test_quantile_bias_uses_a_matched_sample():
 
 
 # Mutual information
+
 
 def test_mutual_information_numpy():
     # Independent variables should have MI close to 0

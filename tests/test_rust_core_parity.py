@@ -7,7 +7,8 @@ import xarray as xr
 import monet_stats as ms
 from monet_stats._engine import runtime
 from monet_stats._engine.runtime import has_rust_core
-from monet_stats._verification_legacy import SUMMARY_METRICS, _EVENT_SCORES, _build_scorecard as legacy_scorecard
+from monet_stats._verification_legacy import _EVENT_SCORES, SUMMARY_METRICS
+from monet_stats._verification_legacy import _build_scorecard as legacy_scorecard
 from monet_stats.error_metrics import RMSPE
 
 
@@ -45,8 +46,14 @@ def test_scorecard_dask_parity_against_legacy(weighted: bool, monkeypatch):
 
     monkeypatch.setattr(runtime, "_ENGINE", "python")
     leg_dict, _, _, _ = legacy_scorecard(
-        ds["Obs"], ds["Mod"], axis=("cycle", "y", "x"), weights=weights,
-        join="inner", threshold=14.0, metrics=metrics, defaults=SUMMARY_METRICS,
+        ds["Obs"],
+        ds["Mod"],
+        axis=("cycle", "y", "x"),
+        weights=weights,
+        join="inner",
+        threshold=14.0,
+        metrics=metrics,
+        defaults=SUMMARY_METRICS,
     )
     leg_ds = xr.Dataset(leg_dict).compute()
 
@@ -108,7 +115,9 @@ def test_paired_block_bootstrap_extended_metrics():
     fcst = (obs + rng.normal(0.0, 0.4, size=(60, 5))).chunk({"site": 2})
     ctrl = (obs + rng.normal(0.0, 1.5, size=(60, 5))).chunk({"site": 2})
 
-    boot_kge = ms.paired_block_bootstrap(obs, fcst, ctrl, metric="KGE", n_boot=300, block_size=5, seed=42, direction="higher")
+    boot_kge = ms.paired_block_bootstrap(
+        obs, fcst, ctrl, metric="KGE", n_boot=300, block_size=5, seed=42, direction="higher"
+    )
     comp = boot_kge.compute()
     assert np.all(comp["difference"].values > 0.0)
     assert np.all(comp["loss_upper"].values < 0.0)
@@ -189,7 +198,9 @@ def test_native_threshold_vector_preserves_labels(monkeypatch):
     obs = xr.DataArray([0.0, 2.0, 1.0, np.nan], dims="time").chunk(2)
     mod = xr.DataArray([2.0, 0.0, 1.0, 3.0], dims="time").chunk(2)
     thresholds = xr.DataArray(
-        [2.0, 0.0, 1.0], dims="threshold", coords={"threshold": ["high", "low", "middle"]},
+        [2.0, 0.0, 1.0],
+        dims="threshold",
+        coords={"threshold": ["high", "low", "middle"]},
     )
     native = ms.scores(obs, mod, minval=thresholds)
     assert all(count.chunks is not None for count in native)
@@ -209,11 +220,18 @@ def test_sparse_multikey_grouping_preserves_empty_bins(monkeypatch):
         "season": xr.DataArray(["winter", "spring", "summer"], dims="time"),
     }
     regions = xr.DataArray(
-        np.array([1, 3, 2], dtype=np.uint64), dims="time",
+        np.array([1, 3, 2], dtype=np.uint64),
+        dims="time",
     )
     result = ms.grouped_metrics_dataset(
-        data, groups, ["n", "rmse", "csi"], "obs", "mod",
-        thresholds=[1, 3], region_bitmask=regions, region_names=["east", "west"],
+        data,
+        groups,
+        ["n", "rmse", "csi"],
+        "obs",
+        "mod",
+        thresholds=[1, 3],
+        region_bitmask=regions,
+        region_names=["east", "west"],
     )
     assert result.rmse.chunks is not None
     assert result.n.sel(cycle=0, season="summer", region="east").compute() == 0
@@ -221,8 +239,14 @@ def test_sparse_multikey_grouping_preserves_empty_bins(monkeypatch):
     assert result.rmse.sel(cycle=1, season="spring", region="west").compute() == 1
     monkeypatch.setattr(runtime, "_ENGINE", "python")
     reference = ms.grouped_metrics_dataset(
-        data, groups, ["n", "rmse", "csi"], "obs", "mod",
-        thresholds=[1, 3], region_bitmask=regions, region_names=["east", "west"],
+        data,
+        groups,
+        ["n", "rmse", "csi"],
+        "obs",
+        "mod",
+        thresholds=[1, 3],
+        region_bitmask=regions,
+        region_names=["east", "west"],
     )
     xr.testing.assert_allclose(result.compute(), reference.compute())
 
@@ -231,8 +255,8 @@ def test_sparse_multikey_grouping_preserves_empty_bins(monkeypatch):
 @pytest.mark.parametrize("method", ["min", "max"])
 @pytest.mark.parametrize("window", [4, 15, 33])
 def test_native_storm_windows_match_scipy(method, window):
-    from scipy.ndimage import maximum_filter, minimum_filter
     from monet_stats_rust import _core
+    from scipy.ndimage import maximum_filter, minimum_filter
 
     rng = np.random.default_rng(53)
     field = rng.integers(-12, 13, size=(2, 11, 19)).astype(np.float64)
@@ -279,12 +303,12 @@ def test_whole_plane_storm_windows_preserve_labels_and_nan_behavior(chunked, mon
 def test_lazy_auxiliaries_keep_retained_labels():
     pytest.importorskip("dask.array")
     obs = xr.DataArray(
-        [[1., 2.], [3., 4.]],
+        [[1.0, 2.0], [3.0, 4.0]],
         dims=("slot", "time"),
-        coords={"slot": ["A", "B"], "latitude": ("slot", [41., 42.])},
+        coords={"slot": ["A", "B"], "latitude": ("slot", [41.0, 42.0])},
     )
-    mod = obs + xr.DataArray([[1., 4.], [2., 1.]], dims=obs.dims)
-    weights = xr.DataArray([1., 3.], dims="time").chunk(time=1)
+    mod = obs + xr.DataArray([[1.0, 4.0], [2.0, 1.0]], dims=obs.dims)
+    weights = xr.DataArray([1.0, 3.0], dims="time").chunk(time=1)
     expected = xr.DataArray([3.25, 1.25], dims="slot", coords={"slot": obs.slot, "latitude": obs.latitude})
     dataset = xr.Dataset({"Obs": obs, "Mod": mod})
     results = (
@@ -301,24 +325,26 @@ def test_lazy_auxiliaries_keep_retained_labels():
 @pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
 @pytest.mark.parametrize("chunked", [False, True])
 def test_group_labels_outside_data_indexes(chunked):
-    dataset = xr.Dataset({"Obs": ("time", [1., 2., 3.]), "Mod": ("time", [2., 4., 6.])},
-                         coords={"time": [0, 1, 2]})
+    dataset = xr.Dataset(
+        {"Obs": ("time", [1.0, 2.0, 3.0]), "Mod": ("time", [2.0, 4.0, 6.0])}, coords={"time": [0, 1, 2]}
+    )
     labels = xr.DataArray(["a", "b", "b"], dims="time", coords={"time": [0, 1, 20]})
     regions = xr.DataArray(np.array([1, 1, 1], dtype=np.uint64), dims="time", coords={"time": [0, 2, 30]})
     if chunked:
         pytest.importorskip("dask.array")
         regions = regions.chunk(time=2)
-    result = ms.grouped_metrics_dataset(dataset, labels, ["n", "mb"], "Obs", "Mod",
-                                        region_bitmask=regions, region_names=["all"]).compute()
+    result = ms.grouped_metrics_dataset(
+        dataset, labels, ["n", "mb"], "Obs", "Mod", region_bitmask=regions, region_names=["all"]
+    ).compute()
     np.testing.assert_array_equal(result.n, [[1], [0]])
-    np.testing.assert_allclose(result.mb, [[1.], [np.nan]], equal_nan=True)
+    np.testing.assert_allclose(result.mb, [[1.0], [np.nan]], equal_nan=True)
 
 
 @pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
 @pytest.mark.parametrize("chunked", [False, True])
 def test_relative_scores_preserve_zero_denominators(chunked, monkeypatch):
-    obs = xr.DataArray([[0., 2., 5.], [-2., 3., 0.], [0., 2., 3.]], dims=("case", "time"))
-    mod = xr.DataArray([[1., 3., 5.], [2., 4., 0.], [0., 3., 4.]], dims=obs.dims)
+    obs = xr.DataArray([[0.0, 2.0, 5.0], [-2.0, 3.0, 0.0], [0.0, 2.0, 3.0]], dims=("case", "time"))
+    mod = xr.DataArray([[1.0, 3.0, 5.0], [2.0, 4.0, 0.0], [0.0, 3.0, 4.0]], dims=obs.dims)
     if chunked:
         pytest.importorskip("dask.array")
         obs, mod = obs.chunk(time=1), mod.chunk(time=2)
@@ -332,8 +358,8 @@ def test_relative_scores_preserve_zero_denominators(chunked, monkeypatch):
 @pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
 @pytest.mark.parametrize("chunked", [False, True])
 def test_nse_variants_keep_observation_only_reference(chunked):
-    obs = xr.DataArray([1., 2., np.nan, 4., 10., 5.], dims="time")
-    mod = xr.DataArray([1., np.nan, 6., 4., 5., 8.], dims="time")
+    obs = xr.DataArray([1.0, 2.0, np.nan, 4.0, 10.0, 5.0], dims="time")
+    mod = xr.DataArray([1.0, np.nan, 6.0, 4.0, 5.0, 8.0], dims="time")
     if chunked:
         pytest.importorskip("dask.array")
         obs, mod = obs.chunk(time=2), mod.chunk(time=3)
@@ -344,10 +370,10 @@ def test_nse_variants_keep_observation_only_reference(chunked):
 @pytest.mark.skipif(not has_rust_core(), reason="Requires the Rust companion")
 def test_phase_error_keeps_global_offsets_across_ragged_chunks(monkeypatch):
     pytest.importorskip("dask.array")
-    obs = xr.DataArray([[0., 1., 2., 7., 3., 4.], [1., 8., 2., 8., 2., 0.]], dims=("site", "time")).chunk(
+    obs = xr.DataArray([[0.0, 1.0, 2.0, 7.0, 3.0, 4.0], [1.0, 8.0, 2.0, 8.0, 2.0, 0.0]], dims=("site", "time")).chunk(
         {"site": 1, "time": (2, 3, 1)}
     )
-    mod = xr.DataArray([[0., 1., 2., 3., 4., 8.], [1., 5., 6., 7., 8., 0.]], dims=obs.dims).chunk(time=2)
+    mod = xr.DataArray([[0.0, 1.0, 2.0, 3.0, 4.0, 8.0], [1.0, 5.0, 6.0, 7.0, 8.0, 0.0]], dims=obs.dims).chunk(time=2)
     actual = ms.PhaseError(obs, mod, axis="time").compute()
     monkeypatch.setattr(runtime, "_ENGINE", "python")
     xr.testing.assert_allclose(actual, ms.PhaseError(obs, mod, axis="time").compute())
@@ -361,9 +387,9 @@ def test_bootstrap_preserves_ties_and_constant_series(metric, monkeypatch):
     forecast = obs + xr.DataArray(rng.integers(-1, 2, (4, 32)), dims=obs.dims)
     control = obs + xr.DataArray(rng.integers(-3, 4, (4, 32)), dims=obs.dims)
     if metric == "CCC":
-        forecast = xr.full_like(obs, 3.)
+        forecast = xr.full_like(obs, 3.0)
     if metric == "NSE":
-        obs = forecast = xr.full_like(obs, 3.)
+        obs = forecast = xr.full_like(obs, 3.0)
     args = dict(metric=metric, seed=7, n_boot=50, block_size=7)
     actual = ms.paired_block_bootstrap(obs, forecast, control, **args)
     monkeypatch.setattr(runtime, "_ENGINE", "python")

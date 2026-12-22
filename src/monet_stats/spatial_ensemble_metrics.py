@@ -63,8 +63,14 @@ def EDS(
     obs, mod = _align_mixed_pair(obs, mod)
     if isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray):
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core():
-            return _update_history(execute_plan(obs, mod, metrics=("EDS",), dim=dim if dim is not None else axis, thresholds=(float(threshold),))["EDS"], "Extreme Dependency Score (EDS)")
+            return _update_history(
+                execute_plan(
+                    obs, mod, metrics=("EDS",), dim=dim if dim is not None else axis, thresholds=(float(threshold),)
+                )["EDS"],
+                "Extreme Dependency Score (EDS)",
+            )
         obs, mod = xr.align(obs, mod, join="inner")
         reduction_dim = _resolve_axis_to_dim(obs, dim if dim is not None else axis)
         obs_bin = obs >= threshold
@@ -203,8 +209,10 @@ def CRPS(
             obs = obs.chunk(outer)
 
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
         if has_rust_core():
             is_d = _is_dask_backed(ensemble) or _is_dask_backed(obs)
+
             def _crps_rust(eb, ob):
                 n_mem = eb.shape[-1]
                 o_s = eb.shape[:-1]
@@ -217,10 +225,20 @@ def CRPS(
                 r = rust_core.crps_f64(
                     np.ascontiguousarray(eb, dtype=np.float64).reshape(no, n_mem),
                     np.ascontiguousarray(ob, dtype=np.float64).reshape(no),
-                    bool(fair), allow_rayon_in_task(is_d),
+                    bool(fair),
+                    allow_rayon_in_task(is_d),
                 )
                 return r.reshape(o_s) if o_s else np.asarray(r[0])
-            res = xr.apply_ufunc(_crps_rust, ensemble, obs, input_core_dims=[[ens_dim], []], output_core_dims=[[]], dask="parallelized", output_dtypes=[float])
+
+            res = xr.apply_ufunc(
+                _crps_rust,
+                ensemble,
+                obs,
+                input_core_dims=[[ens_dim], []],
+                output_core_dims=[[]],
+                dask="parallelized",
+                output_dtypes=[float],
+            )
             return _update_history(res, "Continuous Ranked Probability Score (CRPS)")
         res = xr.apply_ufunc(
             _crps_numpy,
@@ -442,6 +460,7 @@ def BSS(
             obs, mod = xr.align(obs, mod, join="inner", copy=False)
         else:
             reference = reference if isinstance(reference, xr.DataArray) else xr.DataArray(reference, dims=obs.dims)
+
             obs, mod, reference = xr.align(obs, mod, reference, join="inner", copy=False)
         reduction_dim = _resolve_axis_to_dim(obs, dim if dim is not None else axis)
         if _is_dask_backed(obs) and _is_dask_backed(mod):
@@ -648,6 +667,7 @@ def SAL(
     >>> S, A, L = SAL(obs, mod)
     """
     obs, mod = _align_mixed_pair(obs, mod)
+
     is_xr = isinstance(obs, xr.DataArray) and isinstance(mod, xr.DataArray)
 
     if is_xr:
@@ -706,9 +726,11 @@ def SAL(
         return tuple(_results[..., i].reshape(lead_shape) for i in range(3))
 
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
     if has_rust_core() and (threshold is None or np.isscalar(threshold)):
         is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
         thr_opt = None if threshold is None else float(threshold)
+
         def _sal_rust(ob, mb):
             ny, nx = ob.shape[-2], ob.shape[-1]
             o_s = ob.shape[:-2]
@@ -716,13 +738,23 @@ def SAL(
             sal = rust_core.sal_2d_f64(
                 np.ascontiguousarray(ob, dtype=np.float64).reshape(no, ny, nx),
                 np.ascontiguousarray(mb, dtype=np.float64).reshape(no, ny, nx),
-                allow_rayon_in_task(is_d), thr_opt,
+                allow_rayon_in_task(is_d),
+                thr_opt,
             )
             s_a = sal[:, 0].reshape(o_s) if o_s else np.asarray(sal[0, 0])
             a_a = sal[:, 1].reshape(o_s) if o_s else np.asarray(sal[0, 1])
             l_a = sal[:, 2].reshape(o_s) if o_s else np.asarray(sal[0, 2])
             return s_a, a_a, l_a
-        res_s, res_a, res_l = xr.apply_ufunc(_sal_rust, obs, mod, input_core_dims=[spatial_dims, spatial_dims], output_core_dims=[[], [], []], dask="parallelized", output_dtypes=[float, float, float])
+
+        res_s, res_a, res_l = xr.apply_ufunc(
+            _sal_rust,
+            obs,
+            mod,
+            input_core_dims=[spatial_dims, spatial_dims],
+            output_core_dims=[[], [], []],
+            dask="parallelized",
+            output_dtypes=[float, float, float],
+        )
         return (
             _update_history(res_s, "SAL: Structure component"),
             _update_history(res_a, "SAL: Amplitude component"),
@@ -886,6 +918,7 @@ def reliability_diagram(
     Returns
     -------
     xarray.Dataset or dict
+
         Reliability diagram components:
         - forecast_prob: Mean forecast probability in each bin.
         - observed_freq: Observed frequency in each bin.
@@ -923,11 +956,14 @@ def reliability_diagram(
                 nb = o_arr.shape[:n_noncore]
                 n_rows = orows.shape[0]
                 from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
                 if has_rust_core():
                     out = rust_core.reliability_bins_f64(
                         np.ascontiguousarray(orows, dtype=np.float64),
                         np.ascontiguousarray(prows, dtype=np.float64),
-                        float(threshold), int(n_bins), allow_rayon_in_task(True),
+                        float(threshold),
+                        int(n_bins),
+                        allow_rayon_in_task(True),
                     )
                     return out.reshape(*nb, *([1] * n_core), 3, n_bins)
                 if n_rows >= 256:

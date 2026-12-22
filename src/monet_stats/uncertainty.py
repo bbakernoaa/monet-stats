@@ -229,6 +229,7 @@ def paired_block_bootstrap(
     with an add-one correction.
     It is useful for visual tiers, but is not a calibrated p-value.
 
+
     Returns an xarray.Dataset with raw metric differences, forecast/control
     scores, direction-adjusted loss differences and bounds, paired and valid
     resample counts, significance strength, availability status and reason.
@@ -283,6 +284,7 @@ def paired_block_bootstrap(
         return tuple(np.quantile(finite, [alpha, 1 - alpha]))
 
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
     native = not callable(metric) and has_rust_core() and rust_core.get_bootstrap_metric_code(str(metric)) is not None
     metric_label = str(metric)
     metric_name = metric_label.upper()
@@ -294,9 +296,13 @@ def paired_block_bootstrap(
             from . import correlation_metrics, efficiency_metrics, relative_metrics
 
             metric = {
-                "R": correlation_metrics.pearsonr, "R2": correlation_metrics.R2,
-                "NSE": efficiency_metrics.NSE, "KGE": correlation_metrics.KGE,
-                "CCC": correlation_metrics.CCC, "NMB": relative_metrics.NMB, "NME": relative_metrics.NME,
+                "R": correlation_metrics.pearsonr,
+                "R2": correlation_metrics.R2,
+                "NSE": efficiency_metrics.NSE,
+                "KGE": correlation_metrics.KGE,
+                "CCC": correlation_metrics.CCC,
+                "NMB": relative_metrics.NMB,
+                "NME": relative_metrics.NME,
             }[metric_name]
     if native:
         m_code = int(rust_core.get_bootstrap_metric_code(str(metric)))
@@ -311,14 +317,27 @@ def paired_block_bootstrap(
                 np.ascontiguousarray(ob, dtype=np.float64).reshape(no, n_t),
                 np.ascontiguousarray(fb, dtype=np.float64).reshape(no, n_t),
                 np.ascontiguousarray(cb, dtype=np.float64).reshape(no, n_t),
-                m_code, int(n_boot), int(block_size), float(confidence_level),
-                starts, int(min_pairs), allow_rayon_in_task(is_d), target_value,
+                m_code,
+                int(n_boot),
+                int(block_size),
+                float(confidence_level),
+                starts,
+                int(min_pairs),
+                allow_rayon_in_task(is_d),
+                target_value,
             )
             return tuple(res9[:, k].reshape(o_s) if o_s else np.asarray(res9[0, k]) for k in range(9))
 
         (
-            original, forecast_score, control_score, lower, upper,
-            significance_strength, resample_count, count_r, target_orig,
+            original,
+            forecast_score,
+            control_score,
+            lower,
+            upper,
+            significance_strength,
+            resample_count,
+            count_r,
+            target_orig,
         ) = xr.apply_ufunc(
             _pbb_rust,
             *(ensure_single_chunk(field, dim) for field in (obs, forecast, control)),

@@ -3,28 +3,42 @@
 import numpy as np
 import pytest
 import xarray as xr
-from .test_utils import TestDataGenerator
-from hypothesis import given, strategies as st
+from hypothesis import given
+from hypothesis import strategies as st
+
 from monet_stats.error_metrics import (
     COE,
     CORR_INDEX,
     CRMSE,
-    IOA_m,
     LOG_ERROR,
     MAE,
-    MAE_m,
-    MAE_norm,
     MAPE,
-    MAPE_mod,
-    MAPEm,
     MASE,
-    MASE_mod,
-    MASEm,
     MB,
     MNB,
     MNE,
     MO,
     MP,
+    NMSE,
+    NO,
+    NOP,
+    NP,
+    NRMSE,
+    NSC,
+    RM,
+    RMSE,
+    RMSPE,
+    STDO,
+    STDP,
+    VOLUMETRIC_ERROR,
+    WDMB,
+    IOA_m,
+    MAE_m,
+    MAE_norm,
+    MAPE_mod,
+    MAPEm,
+    MASE_mod,
+    MASEm,
     MdnB,
     MdnNB,
     MdnNE,
@@ -32,31 +46,20 @@ from monet_stats.error_metrics import (
     MdnP,
     MedAE,
     MedAE_m,
-    NMSE,
     NMdnGE,
-    NO,
-    NOP,
-    NP,
-    NRMSE,
-    NSC,
     NSE_alpha,
     NSE_beta,
-    RM,
-    RMSE,
+    RMdn,
     RMSE_m,
     RMSE_norm,
-    RMSPE,
-    RMdn,
-    STDO,
-    STDP,
-    VOLUMETRIC_ERROR,
-    WDMB,
     WDMB_m,
     WDMdnB,
     bias_fraction,
     sMAPE,
     sMAPEm,
 )
+
+from .test_utils import TestDataGenerator
 
 
 class TestErrorMetrics:
@@ -224,6 +227,7 @@ class TestErrorMetrics:
     def test_edge_case_single_element(self):
         """Test behavior with single element arrays."""
         result = MAE(np.array([1.0]), np.array([1.0]))
+
         assert result == 0.0, "Single perfect match should give MAE=0.0"
 
         result = MB(np.array([1.0]), np.array([2.0]))
@@ -616,8 +620,6 @@ def test_vector_rmse_is_rotation_invariant():
 #!/usr/bin/env python3
 
 
-
-
 class TestBasicErrorMetrics:
     """Test basic error metrics functions."""
 
@@ -663,6 +665,7 @@ class TestMedianErrorMetrics:
         mod = np.array([11.0, 22.0, 28.0, 43.0, 55.0])
         result = MdnNB(obs, mod)
         expected = np.ma.median(np.ma.masked_invalid((mod - obs) / obs), axis=None) * 100.0
+
         assert np.isclose(result, expected)
 
     def test_mdne_basic(self):
@@ -912,6 +915,7 @@ class TestRobustErrorMetrics:
         mod = np.array([2.0, 2.0, 4.0])
         result = MAPEm(obs, mod)
         # Calculate expected value: 100 * mean(|mod-obs| / |obs|)
+
         expected = 100 * np.ma.mean(np.ma.abs((mod - obs) / obs))
         assert np.isclose(result, expected)
 
@@ -979,6 +983,7 @@ class TestRobustAbsoluteErrorMetrics:
 
 
 # Coe metric
+
 
 def test_coe_numpy_basic():
     """Test COE with simple numpy arrays."""
@@ -1075,7 +1080,6 @@ try:
     HAS_DASK = True
 except ImportError:
     HAS_DASK = False
-
 
 
 @pytest.mark.parametrize(

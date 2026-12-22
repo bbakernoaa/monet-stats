@@ -3,8 +3,10 @@
 import numpy as np
 import pytest
 import xarray as xr
-from hypothesis import assume, given, strategies as st
+from hypothesis import assume, given
+from hypothesis import strategies as st
 from hypothesis.extra.numpy import arrays
+
 from monet_stats import relative_metrics
 from monet_stats.relative_metrics import (
     FB,
@@ -13,29 +15,27 @@ from monet_stats.relative_metrics import (
     MNPB,
     MNPE,
     MPE,
-    MdnE,
-    MdnNPB,
-    MdnNPE,
-    MdnPE,
     NMB,
     NMB_ABS,
     NME,
-    NME_m,
-    NME_m_ABS,
-    NMdnB,
-    NMdnE,
     PSUTMNPB,
     PSUTMNPE,
     USUTPB,
     USUTPE,
     WDME,
-    WDME_m,
+    MdnE,
+    MdnNPB,
+    MdnNPE,
+    MdnPE,
+    NMdnB,
+    NMdnE,
+    NME_m,
+    NME_m_ABS,
     WDMdnE,
+    WDME_m,
     WDNMB_m,
 )
 from monet_stats.utils_stats import circlebias, circlebias_m
-
-
 
 
 class TestRelativeMetrics:
@@ -227,6 +227,7 @@ class TestRelativeMetrics:
         assert np.isclose(result, 0.0), f"Perfect agreement FE should be 0%, got {result}"
 
         # Test with known fractional error
+
         obs = np.array([10, 20])
         mod = np.array([11, 22])  # 10% high bias
         result = FE(obs, mod)
@@ -574,6 +575,7 @@ class TestRelativeMetricsEdgeCases:
 
 # Aero relative metrics
 
+
 def test_relative_metrics_dask_compliance():
     """Verify that relative metrics work identically for NumPy and Dask backends."""
     dask = pytest.importorskip("dask.array")
@@ -781,6 +783,7 @@ def test_aero_peak_metrics_provenance():
 
 
 # Aero relative metrics new
+
 
 def test_mg_vg_weights():
     """Verify MG and VG with weights support."""

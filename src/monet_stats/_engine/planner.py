@@ -29,8 +29,10 @@ FLAG_SQUARED_SUM = 1 << 13
 FLAG_ABSOLUTE_SUM = 1 << 14
 FLAG_COUNTS_ONLY = 1 << 15
 STANDALONE_ERRORS = {
-    "MB": FLAG_ERROR_SUM, "MAE": FLAG_ABSOLUTE_SUM,
-    "MSE": FLAG_SQUARED_SUM, "RMSE": FLAG_SQUARED_SUM,
+    "MB": FLAG_ERROR_SUM,
+    "MAE": FLAG_ABSOLUTE_SUM,
+    "MSE": FLAG_SQUARED_SUM,
+    "RMSE": FLAG_SQUARED_SUM,
 }
 LOG_FLAGS = FLAG_GEOMETRIC | FLAG_LOG_ERROR | FLAG_RMSLE | FLAG_NSELOG
 
@@ -50,28 +52,112 @@ CIRC_LEN = 6
 
 CATEGORICAL_NAMES = frozenset({"POD", "FAR", "HSS", "CSI", "TSS", "ETS", "FBI", "BSS_BINARY", "EDS", "SCORES"})
 
-SINGLE_PASS_SUPPORTED = frozenset({
-    "N", "NO", "NP", "NOP", "OBSERVATION_COUNT", "PAIRED_COUNT", "VALID_WEIGHT",
-    "OBS", "MOD", "MP", "MB", "MO", "BIAS", "MAE", "ME", "MSE", "RMSE", "RM",
-    "CRMSE", "STDO", "STDP", "R", "PEARSONR", "CORR", "AC", "CORR_INDEX", "R2",
-    "CCC", "KGE", "TAYLOR_SKILL", "RMSES", "RMSEU", "NSE", "NSC", "NSEM", "MSESS",
-    "NSE_ALPHA", "NSE_BETA", "NMSE", "BIAS_FRACTION", "NMB", "NMB_ABS",
-    "VOLUMETRIC_ERROR", "NME", "NME_M", "NME_M_ABS", "MNB", "MNE", "MAPE", "MAPEM",
-    "MAPE_MOD", "RMSPE", "SMAPE", "SMAPEM", "FB", "FE", "MG", "VG", "LOG_ERROR",
-    "RMSLE", "NSELOG", "VETS", "FAC2", "PC", "NRMSE", "RMSE_NORM", "MAE_NORM",
-    "USUTPB", "USUTPE", "PHASE_ERROR", "WDMB", "WDMB_M", "WDME", "WDME_M",
-    "WDRMSE", "WDRMSE_M", "WDNMB_M", *CATEGORICAL_NAMES,
-})
+SINGLE_PASS_SUPPORTED = frozenset(
+    {
+        "N",
+        "NO",
+        "NP",
+        "NOP",
+        "OBSERVATION_COUNT",
+        "PAIRED_COUNT",
+        "VALID_WEIGHT",
+        "OBS",
+        "MOD",
+        "MP",
+        "MB",
+        "MO",
+        "BIAS",
+        "MAE",
+        "ME",
+        "MSE",
+        "RMSE",
+        "RM",
+        "CRMSE",
+        "STDO",
+        "STDP",
+        "R",
+        "PEARSONR",
+        "CORR",
+        "AC",
+        "CORR_INDEX",
+        "R2",
+        "CCC",
+        "KGE",
+        "TAYLOR_SKILL",
+        "RMSES",
+        "RMSEU",
+        "NSE",
+        "NSC",
+        "NSEM",
+        "MSESS",
+        "NSE_ALPHA",
+        "NSE_BETA",
+        "NMSE",
+        "BIAS_FRACTION",
+        "NMB",
+        "NMB_ABS",
+        "VOLUMETRIC_ERROR",
+        "NME",
+        "NME_M",
+        "NME_M_ABS",
+        "MNB",
+        "MNE",
+        "MAPE",
+        "MAPEM",
+        "MAPE_MOD",
+        "RMSPE",
+        "SMAPE",
+        "SMAPEM",
+        "FB",
+        "FE",
+        "MG",
+        "VG",
+        "LOG_ERROR",
+        "RMSLE",
+        "NSELOG",
+        "VETS",
+        "FAC2",
+        "PC",
+        "NRMSE",
+        "RMSE_NORM",
+        "MAE_NORM",
+        "USUTPB",
+        "USUTPE",
+        "PHASE_ERROR",
+        "WDMB",
+        "WDMB_M",
+        "WDME",
+        "WDME_M",
+        "WDRMSE",
+        "WDRMSE_M",
+        "WDNMB_M",
+        *CATEGORICAL_NAMES,
+    }
+)
 
-PASS2_SUPPORTED = frozenset({
-    "IOA", "IOA_M", "IOA_PRIME", "D1", "E1", "E1_PRIME", "MNSE", "RNSE", "WDIOA", "WDIOA_M", "WDAC",
-})
+PASS2_SUPPORTED = frozenset(
+    {
+        "IOA",
+        "IOA_M",
+        "IOA_PRIME",
+        "D1",
+        "E1",
+        "E1_PRIME",
+        "MNSE",
+        "RNSE",
+        "WDIOA",
+        "WDIOA_M",
+        "WDAC",
+    }
+)
 
 ALL_RUST_PLAN_METRICS = SINGLE_PASS_SUPPORTED | PASS2_SUPPORTED
 
 
 @dataclass(frozen=True)
 class CompiledLayout:
+    """Compiled offsets and flags for a metric reduction plan."""
+
     flags: int
     p2_flags: int
     ext_off: int
@@ -132,6 +218,7 @@ def compile_layout(
         p2 |= P2_WDAC_SIN
 
     cur = 2 if standalone_error else BASE_LEN
+
     def _next(bit: int, length: int) -> int:
         nonlocal cur
         off = cur
@@ -152,8 +239,12 @@ def compile_layout(
     p2_cur = 0
     p2_offsets: dict[int, int] = {}
     for bit, width in (
-        (P2_IOA_SQ, 1), (P2_IOA_ABS, 1), (P2_OBS_ABS, 1),
-        (P2_RNSE, 2), (P2_CIRC_IOA, 2), (P2_WDAC_SIN, 3),
+        (P2_IOA_SQ, 1),
+        (P2_IOA_ABS, 1),
+        (P2_OBS_ABS, 1),
+        (P2_RNSE, 2),
+        (P2_CIRC_IOA, 2),
+        (P2_WDAC_SIN, 3),
     ):
         p2_offsets[bit] = p2_cur
         if p2 & bit:
@@ -244,8 +335,10 @@ def execute_plan(
     obs_a, mod_a = xr.align(obs, mod, join=join, copy=False)
     obs_b, mod_b = xr.broadcast(obs_a, mod_a)
     resolved_dim = _resolve_axis_to_dim(obs_b, dim)
-    dims_list = list(obs_b.dims) if resolved_dim is None else (
-        [resolved_dim] if isinstance(resolved_dim, str) else list(resolved_dim)
+    dims_list = (
+        list(obs_b.dims)
+        if resolved_dim is None
+        else ([resolved_dim] if isinstance(resolved_dim, str) else list(resolved_dim))
     )
     w_aligned = align_weight_lazy(weights, obs_b, join=join)
 
@@ -260,9 +353,12 @@ def execute_plan(
     else:
         inv_order = None
         thr_sorted = np.ascontiguousarray(raw_thr, dtype=np.float64)
+
         max_sorted = np.ascontiguousarray(raw_max, dtype=np.float64)
 
-    layout = compile_layout(metrics, n_thresholds=thr_sorted.size, has_range_thresholds=has_range, standalone_error=standalone_error)
+    layout = compile_layout(
+        metrics, n_thresholds=thr_sorted.size, has_range_thresholds=has_range, standalone_error=standalone_error
+    )
     n_buckets = n_groups * n_regions
 
     noncore = [d for d in obs_b.dims if d not in dims_list]
@@ -271,8 +367,7 @@ def execute_plan(
     m_t = mod_b.transpose(*order)
     n_non, n_core = len(noncore), len(dims_list)
     coords = {
-        name: coord for name, coord in o_t.coords.merge(m_t.coords).coords.items()
-        if set(coord.dims).issubset(noncore)
+        name: coord for name, coord in o_t.coords.merge(m_t.coords).coords.items() if set(coord.dims).issubset(noncore)
     }
     bucket_dim, slot_dim, p2_dim, component_dim = _unique_names(
         set(coords) | set(noncore), ("_bucket", "slot", "p2_slot", "_mcomp")
@@ -330,11 +425,7 @@ def execute_plan(
         o_t, m_t = _align_mixed_pair(o_t, m_t)
         if not _is_dask_backed(m_t):
             m_t = m_t.chunk(o_t.chunksizes)
-        use_f32 = (
-            o_t.dtype == np.float32
-            and m_t.dtype == np.float32
-            and (w_t is None or w_t.dtype == np.float32)
-        )
+        use_f32 = o_t.dtype == np.float32 and m_t.dtype == np.float32 and (w_t is None or w_t.dtype == np.float32)
         dt = np.float32 if use_f32 else np.float64
         data_ind = tuple(range(n_non + n_core))
         core_ind = tuple(range(n_non, n_non + n_core))
@@ -416,12 +507,18 @@ def execute_plan(
         partials = da.blockwise(
             _map_p1,
             (*data_ind, bkt_ax, sl_ax),
-            o_t.data, data_ind,
-            m_t.data, data_ind,
-            w_da, w_ind,
-            g_da, g_ind,
-            r_da, r_ind,
-            off_da, off_ind,
+            o_t.data,
+            data_ind,
+            m_t.data,
+            data_ind,
+            w_da,
+            w_ind,
+            g_da,
+            g_ind,
+            r_da,
+            r_ind,
+            off_da,
+            off_ind,
             adjust_chunks={ax: 1 for ax in core_ind},
             new_axes={bkt_ax: n_buckets, sl_ax: layout.total_slots},
             # Inputs share chunk boundaries. The offset input has one value per core block.
@@ -446,11 +543,7 @@ def execute_plan(
         nb_s = tuple(o_t.sizes[d] for d in noncore)
         n_out = int(np.prod(nb_s, dtype=int)) if n_non else 1
         c_len = int(np.prod([o_t.sizes[d] for d in dims_list], dtype=int)) if n_core else 1
-        use_f32 = (
-            o_t.dtype == np.float32
-            and m_t.dtype == np.float32
-            and (w_t is None or w_t.dtype == np.float32)
-        )
+        use_f32 = o_t.dtype == np.float32 and m_t.dtype == np.float32 and (w_t is None or w_t.dtype == np.float32)
         dt = np.float32 if use_f32 else np.float64
         fn = rust_core.accumulate_grouped_f32 if use_f32 else rust_core.accumulate_grouped_f64
         st = fn(
@@ -458,8 +551,12 @@ def execute_plan(
             np.ascontiguousarray(m_t.values, dtype=dt).reshape(n_out, c_len),
             np.ascontiguousarray(w_t.values, dtype=dt).reshape(-1) if has_w else np.empty(0, dtype=dt),
             has_w,
-            np.ascontiguousarray(g_t.values, dtype=np.int32).reshape(-1) if g_t is not None else np.array([0], dtype=np.int32),
-            np.ascontiguousarray(r_t.values, dtype=np.uint64).reshape(-1) if r_t is not None else np.array([1], dtype=np.uint64),
+            np.ascontiguousarray(g_t.values, dtype=np.int32).reshape(-1)
+            if g_t is not None
+            else np.array([0], dtype=np.int32),
+            np.ascontiguousarray(r_t.values, dtype=np.uint64).reshape(-1)
+            if r_t is not None
+            else np.array([1], dtype=np.uint64),
             thr_sorted,
             max_sorted,
             layout.flags,
@@ -472,6 +569,7 @@ def execute_plan(
             0,
             weight_contingency,
         )
+
         state = xr.DataArray(
             st.reshape(*nb_s, n_buckets, layout.total_slots),
             dims=[*noncore, bucket_dim, slot_dim],
@@ -494,10 +592,13 @@ def execute_plan(
             mo_rad = xr.zeros_like(mo_u)
             mm_rad = xr.zeros_like(mo_u)
 
-        means_4 = xr.concat([mo_u, mo_w, mo_rad, mm_rad], dim=component_dim).transpose(*noncore, bucket_dim, component_dim)
+        means_4 = xr.concat([mo_u, mo_w, mo_rad, mm_rad], dim=component_dim).transpose(
+            *noncore, bucket_dim, component_dim
+        )
 
         if is_dask:
             import dask.array as da
+
             mn_da = means_4.data
             if noncore:
                 mn_da = mn_da.rechunk((*tuple(o_t.chunksizes[d] for d in noncore), (n_buckets,), (4,)))
@@ -533,12 +634,18 @@ def execute_plan(
             p2_part = da.blockwise(
                 _map_p2,
                 (*data_ind, bkt_ax, sl_ax),
-                o_t.data, data_ind,
-                m_t.data, data_ind,
-                w_da, w_ind,
-                g_da, g_ind,
-                r_da, r_ind,
-                mn_da, (*data_ind, bkt_ax, mcomp_ax),
+                o_t.data,
+                data_ind,
+                m_t.data,
+                data_ind,
+                w_da,
+                w_ind,
+                g_da,
+                g_ind,
+                r_da,
+                r_ind,
+                mn_da,
+                (*data_ind, bkt_ax, mcomp_ax),
                 adjust_chunks={ax: 1 for ax in core_ind},
                 new_axes={sl_ax: layout.p2_total_slots},
                 align_arrays=True,
@@ -555,8 +662,12 @@ def execute_plan(
                 np.ascontiguousarray(w_t.values, dtype=dt).reshape(-1) if has_w else np.empty(0, dtype=dt),
                 has_w,
                 weight_ioa,
-                np.ascontiguousarray(g_t.values, dtype=np.int32).reshape(-1) if g_t is not None else np.array([0], dtype=np.int32),
-                np.ascontiguousarray(r_t.values, dtype=np.uint64).reshape(-1) if r_t is not None else np.array([1], dtype=np.uint64),
+                np.ascontiguousarray(g_t.values, dtype=np.int32).reshape(-1)
+                if g_t is not None
+                else np.array([0], dtype=np.int32),
+                np.ascontiguousarray(r_t.values, dtype=np.uint64).reshape(-1)
+                if r_t is not None
+                else np.array([1], dtype=np.uint64),
                 np.ascontiguousarray(means_4.values, dtype=np.float64).reshape(n_out, n_buckets, 4),
                 layout.p2_flags,
                 n_groups,
@@ -595,8 +706,7 @@ def execute_plan(
         "thresholds_sorted": thr_sorted,
         "inv_threshold_order": inv_order,
         "squeeze_single_threshold": (
-            len(thresholds) == 1
-            and not isinstance(thresholds, (list, np.ndarray, xr.DataArray))
+            len(thresholds) == 1 and not isinstance(thresholds, (list, np.ndarray, xr.DataArray))
         ),
         "weight_contingency": weight_contingency,
         "weight_ioa": weight_ioa,
@@ -627,10 +737,12 @@ def _finalize_scorecard_blocks(state, p2_state, options):
         example[pass2_key] = xr.DataArray(np.zeros(p2_state.sizes[p2_dim]), dims=p2_dim)
     prototype = finalize_block(example, options)
     sample = state.isel({slot_dim: 0}, drop=True)
-    template = xr.Dataset({
-        name: xr.zeros_like(sample, dtype=value.dtype).assign_attrs(value.attrs)
-        for name, value in prototype.data_vars.items()
-    })
+    template = xr.Dataset(
+        {
+            name: xr.zeros_like(sample, dtype=value.dtype).assign_attrs(value.attrs)
+            for name, value in prototype.data_vars.items()
+        }
+    )
     return dict(xr.map_blocks(finalize_block, states, kwargs={"options": options}, template=template).data_vars)
 
 
@@ -649,7 +761,10 @@ def finalize_from_states(
 ) -> dict[str, xr.DataArray]:
     """Derive requested scores lazily from the reduced state tensor."""
     slot_dim = state.dims[-1]
-    s = lambda idx: state.isel({slot_dim: idx}, drop=True)
+
+    def s(idx):
+        return state.isel({slot_dim: idx}, drop=True)
+
     obs_cnt, mod_cnt, mod_sum_all = s(0), s(1), s(2)
     pair_cnt, val_w, u_cnt, w_sum = s(3), s(4), s(5), s(6)
     w_mo, w_mm, w_m2o, w_m2m, w_cov, w_abs = s(7), s(8), s(9), s(10), s(11), s(12)
@@ -667,7 +782,6 @@ def finalize_from_states(
     w_r = (w_cv / w_sd.where(w_sd > 0)).clip(-1.0, 1.0)
 
     u_bias = u_mm - u_mo
-    u_crmse2 = (u_m2m + u_m2o - 2.0 * u_cov).clip(min=0.0) / safe_u
     u_sse = (u_m2m + u_m2o - 2.0 * u_cov).clip(min=0.0) + safe_u * (u_bias**2)
     u_mse = u_sse / safe_u
     u_vo = u_m2o / safe_u
@@ -832,10 +946,15 @@ def finalize_from_states(
                 out[raw_name] = (s(c + 1) / u_so) * 100.0
         elif up in CATEGORICAL_NAMES and layout.n_thresholds > 0:
             from .. import contingency_metrics as cat
+
             th = layout.thr_off
             hits = state.isel({slot_dim: slice(th, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
-            obs_ev = state.isel({slot_dim: slice(th + 1, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
-            mod_ev = state.isel({slot_dim: slice(th + 2, th + 3 * layout.n_thresholds, 3)}).rename({slot_dim: "threshold"})
+            obs_ev = state.isel({slot_dim: slice(th + 1, th + 3 * layout.n_thresholds, 3)}).rename(
+                {slot_dim: "threshold"}
+            )
+            mod_ev = state.isel({slot_dim: slice(th + 2, th + 3 * layout.n_thresholds, 3)}).rename(
+                {slot_dim: "threshold"}
+            )
             if inv_threshold_order is not None:
                 hits = hits.isel(threshold=inv_threshold_order)
                 obs_ev = obs_ev.isel(threshold=inv_threshold_order)
@@ -880,7 +999,10 @@ def finalize_from_states(
                     np.nan,
                 )
         elif up in PASS2_SUPPORTED and p2_state is not None:
-            p2 = lambda idx: p2_state.isel({p2_state.dims[-1]: idx}, drop=True)
+
+            def p2(idx):
+                return p2_state.isel({p2_state.dims[-1]: idx}, drop=True)
+
             if up in ("IOA", "IOA_M", "IOA_PRIME"):
                 den = p2(layout.p2_offsets[P2_IOA_SQ])
                 num = w_sse if weight_ioa else u_sse

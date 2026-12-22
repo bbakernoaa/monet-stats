@@ -8,6 +8,7 @@ import numpy as np
 import xarray as xr
 from scipy.stats import energy_distance, entropy, wasserstein_distance
 
+from ._engine.runtime import has_rust_core as _hrc
 from .utils_stats import _align_mixed_pair, _is_dask_backed, _resolve_axis_to_dim, _update_history, ensure_single_chunk
 
 
@@ -22,7 +23,6 @@ def _block_rows(blk: np.ndarray, perm: list, n_noncore: int):
 # Blocks with at least this many slice rows use the vectorized (flat
 # bincount) histogram kernel; smaller blocks keep the per-row loop, which
 # is faster there and avoids large temporary index arrays.
-from ._engine.runtime import has_rust_core as _hrc
 _VEC_ROW_THRESHOLD = 0 if _hrc() else 256
 
 
@@ -66,6 +66,7 @@ def _effective_edges(lo: np.ndarray, hi: np.ndarray):
 
 def _hist_rows_vec(rows: np.ndarray, lo: np.ndarray, hi: np.ndarray, bins: int) -> np.ndarray:
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
     if has_rust_core():
         return rust_core.hist1d_f64(
             np.ascontiguousarray(rows, dtype=np.float64),
@@ -82,6 +83,7 @@ def _hist_rows_vec(rows: np.ndarray, lo: np.ndarray, hi: np.ndarray, bins: int) 
 
 def _hist2_rows_vec(orows, mrows, lo_o, hi_o, lo_m, hi_m, bins: int) -> np.ndarray:
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
     if has_rust_core():
         return rust_core.hist2d_f64(
             np.ascontiguousarray(orows, dtype=np.float64),
@@ -186,6 +188,7 @@ def _chunked_histograms(obs, mod, core_dims, bins, bin_range, joint=False, paire
             mmin = np.where(vm.any(axis=1), np.where(vm, m_rows, np.inf).min(axis=1), np.nan)
             mmax = np.where(vm.any(axis=1), np.where(vm, m_rows, -np.inf).max(axis=1), np.nan)
             partial = np.stack([omin, omax, mmin, mmax], axis=-1)
+
             return partial.reshape(*o.shape[:n_noncore], *([1] * n_core), 4)
 
         range_partials_da = o_t.data.map_blocks(
@@ -551,11 +554,13 @@ def WassersteinDistance(
         obs = ensure_single_chunk(obs, core_dims)
         mod = ensure_single_chunk(mod, core_dims)
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
         if has_rust_core():
             is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
+
             def _rust_dist(ob, mb):
-                c_s = ob.shape[-len(core_dims):] if core_dims else (1,)
-                o_s = ob.shape[:-len(core_dims)] if core_dims else ()
+                c_s = ob.shape[-len(core_dims) :] if core_dims else (1,)
+                o_s = ob.shape[: -len(core_dims)] if core_dims else ()
                 no = int(np.prod(o_s, dtype=int)) if o_s else 1
                 nc = int(np.prod(c_s, dtype=int)) if core_dims else 1
                 o2 = np.ascontiguousarray(ob, dtype=np.float64).reshape(no, nc)
@@ -563,8 +568,17 @@ def WassersteinDistance(
                 par = allow_rayon_in_task(is_d)
                 r = rust_core.cdf_distance_f64(o2, m2, False, par)
                 return r.reshape(o_s) if o_s else np.asarray(r[0])
-            res = xr.apply_ufunc(_rust_dist, obs, mod, input_core_dims=[core_dims, core_dims], output_core_dims=[[]], dask="parallelized", output_dtypes=[float])
-            return _update_history(res, 'Wasserstein Distance')
+
+            res = xr.apply_ufunc(
+                _rust_dist,
+                obs,
+                mod,
+                input_core_dims=[core_dims, core_dims],
+                output_core_dims=[[]],
+                dask="parallelized",
+                output_dtypes=[float],
+            )
+            return _update_history(res, "Wasserstein Distance")
 
         res = xr.apply_ufunc(
             _wasserstein_numpy,
@@ -613,6 +627,7 @@ def KLDivergence(
         Observed values (Reference distribution).
     mod : xarray.DataArray or numpy.ndarray
         Model or predicted values (Approximating distribution).
+
     bins : int, optional
         Number of bins for estimating the PDF, by default 100.
     bin_range : tuple, optional
@@ -861,6 +876,7 @@ def EnergyDistance(
     equality of distributions.
 
     Typical Use Cases
+
     -----------------
     - Measuring distance between two multi-dimensional distributions.
     - Robust alternative to Wasserstein distance.
@@ -910,11 +926,13 @@ def EnergyDistance(
         obs = ensure_single_chunk(obs, core_dims)
         mod = ensure_single_chunk(mod, core_dims)
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
         if has_rust_core():
             is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
+
             def _rust_dist(ob, mb):
-                c_s = ob.shape[-len(core_dims):] if core_dims else (1,)
-                o_s = ob.shape[:-len(core_dims)] if core_dims else ()
+                c_s = ob.shape[-len(core_dims) :] if core_dims else (1,)
+                o_s = ob.shape[: -len(core_dims)] if core_dims else ()
                 no = int(np.prod(o_s, dtype=int)) if o_s else 1
                 nc = int(np.prod(c_s, dtype=int)) if core_dims else 1
                 o2 = np.ascontiguousarray(ob, dtype=np.float64).reshape(no, nc)
@@ -922,8 +940,17 @@ def EnergyDistance(
                 par = allow_rayon_in_task(is_d)
                 r = rust_core.cdf_distance_f64(o2, m2, True, par)
                 return r.reshape(o_s) if o_s else np.asarray(r[0])
-            res = xr.apply_ufunc(_rust_dist, obs, mod, input_core_dims=[core_dims, core_dims], output_core_dims=[[]], dask="parallelized", output_dtypes=[float])
-            return _update_history(res, 'Energy Distance')
+
+            res = xr.apply_ufunc(
+                _rust_dist,
+                obs,
+                mod,
+                input_core_dims=[core_dims, core_dims],
+                output_core_dims=[[]],
+                dask="parallelized",
+                output_dtypes=[float],
+            )
+            return _update_history(res, "Energy Distance")
 
         res = xr.apply_ufunc(
             _energy_numpy,
@@ -1041,11 +1068,13 @@ def SinkhornDistance(
         obs = ensure_single_chunk(obs, core_dims)
         mod = ensure_single_chunk(mod, core_dims)
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
         if has_rust_core():
             is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
+
             def _rust_dist(ob, mb):
-                c_s = ob.shape[-len(core_dims):] if core_dims else (1,)
-                o_s = ob.shape[:-len(core_dims)] if core_dims else ()
+                c_s = ob.shape[-len(core_dims) :] if core_dims else (1,)
+                o_s = ob.shape[: -len(core_dims)] if core_dims else ()
                 no = int(np.prod(o_s, dtype=int)) if o_s else 1
                 nc = int(np.prod(c_s, dtype=int)) if core_dims else 1
                 o2 = np.ascontiguousarray(ob, dtype=np.float64).reshape(no, nc)
@@ -1053,8 +1082,17 @@ def SinkhornDistance(
                 par = allow_rayon_in_task(is_d)
                 r = rust_core.sinkhorn_f64(o2, m2, float(epsilon), int(max_iter), par)
                 return r.reshape(o_s) if o_s else np.asarray(r[0])
-            res = xr.apply_ufunc(_rust_dist, obs, mod, input_core_dims=[core_dims, core_dims], output_core_dims=[[]], dask="parallelized", output_dtypes=[float])
-            return _update_history(res, 'Sinkhorn Distance')
+
+            res = xr.apply_ufunc(
+                _rust_dist,
+                obs,
+                mod,
+                input_core_dims=[core_dims, core_dims],
+                output_core_dims=[[]],
+                dask="parallelized",
+                output_dtypes=[float],
+            )
+            return _update_history(res, "Sinkhorn Distance")
 
         res = xr.apply_ufunc(
             _sinkhorn_numpy,
@@ -1093,6 +1131,7 @@ def MutualInformation(
 ) -> Union[xr.DataArray, np.ndarray, float]:
     """
     Compute the Mutual Information (MI) (Aero Protocol).
+
 
     Mutual Information quantifies the amount of information obtained about one
     variable through observing the other. Unlike Pearson correlation, it captures
@@ -1259,6 +1298,7 @@ def streaming_quantile_metric(
     The sketch uses 0.5% relative accuracy and rounds magnitudes below 1e-9 to zero.
     """
     from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
+
     native = has_rust_core()
     half_bins = 4146
     gamma = (1 + 0.005) / (1 - 0.005)
@@ -1318,8 +1358,10 @@ def streaming_quantile_metric(
 
     if _is_dask_backed(o_t) or _is_dask_backed(m_t):
         import dask.array as da
+
         o_t, m_t = _align_mixed_pair(o_t, m_t)
         d_ind = tuple(range(n_non + n_core))
+
         c_ind = tuple(range(n_non, n_non + n_core))
 
         def _sk_map(ob, mb):
@@ -1334,11 +1376,18 @@ def streaming_quantile_metric(
             return sk.reshape(*nb_s, *([1] * n_core), n_sk)
 
         sk_sum = da.blockwise(
-            _sk_map, (*d_ind, n_non + n_core),
-            o_t.data, d_ind, m_t.data, d_ind,
+            _sk_map,
+            (*d_ind, n_non + n_core),
+            o_t.data,
+            d_ind,
+            m_t.data,
+            d_ind,
             adjust_chunks={ax: 1 for ax in c_ind},
             new_axes={n_non + n_core: n_sk},
-            align_arrays=True, concatenate=True, dtype=np.float64, meta=np.empty(0, dtype=np.float64),
+            align_arrays=True,
+            concatenate=True,
+            dtype=np.float64,
+            meta=np.empty(0, dtype=np.float64),
         ).sum(axis=c_ind)
 
         def _sk_fin(skb):
@@ -1351,8 +1400,14 @@ def streaming_quantile_metric(
         out_ind = non_ind if scalar_q else (*non_ind, n_non)
         new_ax = {} if scalar_q else {n_non: q_arr.size}
         res_da = da.blockwise(
-            _sk_fin, out_ind, sk_sum, (*non_ind, n_non + 1),
-            new_axes=new_ax, concatenate=True, dtype=np.float64, meta=np.empty(0, dtype=np.float64),
+            _sk_fin,
+            out_ind,
+            sk_sum,
+            (*non_ind, n_non + 1),
+            new_axes=new_ax,
+            concatenate=True,
+            dtype=np.float64,
+            meta=np.empty(0, dtype=np.float64),
         )
         out_dims = noncore if scalar_q else [*noncore, "quantile"]
         if not scalar_q:

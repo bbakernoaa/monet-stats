@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 import xarray as xr
+
 from monet_stats.error_metrics import MAE
 from monet_stats.uncertainty import block_bootstrap, paired_block_bootstrap, stack_for_block_bootstrap
 
@@ -28,8 +29,6 @@ def test_bootstrap_numpy():
     res = block_bootstrap(obs, mod, metric_func=MAE, n_boot=100)
     assert "mean" in res
     assert res["lower"] < res["mean"] < res["upper"]
-
-
 
 
 def test_paired_bootstrap_interval_reuses_resamples():
@@ -199,6 +198,7 @@ def test_paired_bootstrap_identical_models_and_invalid_settings():
         paired_block_bootstrap(obs, obs, obs, confidence_level=1)
     with pytest.raises(ValueError, match="block_size"):
         paired_block_bootstrap(obs, obs, obs, block_size=9)
+
     with pytest.raises(ValueError, match="target"):
         paired_block_bootstrap(obs, obs, obs, direction="target")
 
@@ -219,6 +219,7 @@ def test_paired_bootstrap_builtin_metric_uses_common_finite_triplets():
 
 
 # Block stacking
+
 
 def _field(dims, values=None):
     shape = tuple(len(n) for n in dims.values())
@@ -305,7 +306,6 @@ def test_documented_example_runs():
 # Bootstrap lazy
 
 da = pytest.importorskip("dask.array")
-
 
 
 def _lazy_triplet(n=240, nodes=6):

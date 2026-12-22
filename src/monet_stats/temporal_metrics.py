@@ -83,12 +83,14 @@ def DynamicTimeWarping(
         mod = ensure_single_chunk(mod, core_dims_mod)
         from ._engine.runtime import allow_rayon_in_task, has_rust_core, rust_core
         from .utils_stats import _is_dask_backed
+
         if has_rust_core():
             is_d = _is_dask_backed(obs) or _is_dask_backed(mod)
+
             def _dtw_rust(ob, mb):
-                co = int(np.prod(ob.shape[-len(core_dims_obs):], dtype=int)) if core_dims_obs else 1
-                cm = int(np.prod(mb.shape[-len(core_dims_mod):], dtype=int)) if core_dims_mod else 1
-                o_s = ob.shape[:-len(core_dims_obs)] if core_dims_obs else ()
+                co = int(np.prod(ob.shape[-len(core_dims_obs) :], dtype=int)) if core_dims_obs else 1
+                cm = int(np.prod(mb.shape[-len(core_dims_mod) :], dtype=int)) if core_dims_mod else 1
+                o_s = ob.shape[: -len(core_dims_obs)] if core_dims_obs else ()
                 no = int(np.prod(o_s, dtype=int)) if o_s else 1
                 r = rust_core.dtw_f64(
                     np.ascontiguousarray(ob, dtype=np.float64).reshape(no, co),
@@ -96,7 +98,17 @@ def DynamicTimeWarping(
                     allow_rayon_in_task(is_d),
                 )
                 return r.reshape(o_s) if o_s else np.asarray(r[0])
-            res = xr.apply_ufunc(_dtw_rust, obs, mod, input_core_dims=[core_dims_obs, core_dims_mod], output_core_dims=[[]], dask="parallelized", output_dtypes=[float], exclude_dims=set(core_dims_obs) | set(core_dims_mod))
+
+            res = xr.apply_ufunc(
+                _dtw_rust,
+                obs,
+                mod,
+                input_core_dims=[core_dims_obs, core_dims_mod],
+                output_core_dims=[[]],
+                dask="parallelized",
+                output_dtypes=[float],
+                exclude_dims=set(core_dims_obs) | set(core_dims_mod),
+            )
             return _update_history(res, "Dynamic Time Warping (DTW)")
 
         res = xr.apply_ufunc(
@@ -234,6 +246,7 @@ def PhaseError(
     obs : xarray.DataArray or numpy.ndarray
         Observed temporal sequence.
     mod : xarray.DataArray or numpy.ndarray
+
         Model or predicted temporal sequence.
     dim : str or iterable of str, optional
         Dimension along which to find the peak (xarray only).
@@ -264,9 +277,12 @@ def PhaseError(
             core_dims = list(reduction_dim)
 
         from ._engine import execute_plan, has_rust_core
+
         if has_rust_core() and len(core_dims) == 1:
             # 1-pass chunked argmax reduction without forcing core_dims into a single chunk!
-            return _update_history(execute_plan(obs, mod, metrics=("PHASE_ERROR",), dim=core_dims[0])["PHASE_ERROR"], "Phase Error")
+            return _update_history(
+                execute_plan(obs, mod, metrics=("PHASE_ERROR",), dim=core_dims[0])["PHASE_ERROR"], "Phase Error"
+            )
         # Ensure laziness and apply ufunc
         obs = ensure_single_chunk(obs, core_dims)
         mod = ensure_single_chunk(mod, core_dims)
